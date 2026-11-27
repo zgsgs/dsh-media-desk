@@ -12,6 +12,7 @@ import { generateToolImage, imageTool } from './image-tool.js'
 import { localIntent } from './intents.js'
 import { computeInsights, exportSkill, proposeRules } from './learn.js'
 import { createMonidRunner, fetchAccount, importPosts, monidStatus, postsToMaterial, resolveAccount, saveCovers } from './monid.js'
+import { maitianDir, maitianDispatch, maitianJob, maitianPull, maitianStatus } from './maitian.js'
 import { applyOps, newId } from './ops.js'
 import { applyRevision, Producer } from './produce.js'
 import { publicSettings, Settings, imageReady } from './settings.js'
@@ -329,6 +330,11 @@ async function route(ctx, store, desk, req, res) {
     if (path === 'insights') return json(res, 200, computeInsights(await store.read()))
     if (path === 'monid/status') return json(res, 200, await monidStatus(desk.monid))
     if (path === 'version') return json(res, 200, await desk.versionCheck.read())
+    if (path === 'maitian') {
+      const status = await maitianStatus()
+      return json(res, 200, { ...status, dir: maitianDir() })
+    }
+    if (path === 'maitian/job') return json(res, 200, maitianJob(url.searchParams.get('id') ?? '') ?? {})
     return json(res, 404, { error: tr('接口不存在') })
   }
   if (method !== 'POST') return json(res, 405, { error: tr('不支持的方法') })
@@ -419,6 +425,11 @@ async function route(ctx, store, desk, req, res) {
       return json(res, 200, { src: `media-desk/files/${name}` })
     }
     case 'capture-url': return json(res, 200, await addFromUrl(ctx, store, body))
+    case 'maitian/dispatch': return json(res, 200, maitianDispatch(String(body.id)))
+    case 'maitian/pull': {
+      const result = await maitianPull(String(body.id))
+      return json(res, 200, { ...result, state: await store.read() })
+    }
     case 'account/refresh': return json(res, 200, await refreshAccount(store, body))
     case 'skills/learn': {
       const proposals = proposeRules(await store.read())

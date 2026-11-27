@@ -843,3 +843,43 @@ button.md-receipt:hover { transform: translateX(2px); }
 .md-version { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 14px 0 4px; color: var(--ink3); font-size: 12px; line-height: 18px; }
 .md-version a { color: var(--accent, #6b5cff); text-decoration: none; }
 .md-version a:hover { text-decoration: underline; }
+
+/* ── 分发：日历上的一个小圆点 + 一页队列 ───────────────────────── */
+.md-root .md-cal-chip { position: relative; padding-right: 14px; }
+.md-root .md-chip-dot { position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 999px; }
+.md-root .md-chip-dot.is-awaiting { background: #d39a2c; box-shadow: 0 0 0 2px color-mix(in srgb, #d39a2c 22%, transparent); }
+.md-root .md-chip-dot.is-running { background: #4176e6; }
+.md-root .md-chip-dot.is-failed { background: #d13c35; box-shadow: 0 0 0 2px color-mix(in srgb, #d13c35 20%, transparent); }
+.md-root .md-chip-dot.is-live { background: #2fa36c; }
+
+.md-root .md-dispatch { max-width: 920px; margin: 0 auto; }
+.md-root .md-dispatch-head { display: flex; align-items: flex-end; gap: 16px; padding-bottom: 6px; }
+.md-root .md-dispatch-head h1 { margin: 0; font-family: var(--serif); font-size: 30px; line-height: 40px; font-weight: 600; letter-spacing: .01em; }
+.md-root .md-dispatch-head p { margin: 4px 0 0; color: var(--ink3); font-size: 13px; }
+.md-root .md-dispatch-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.md-root .md-dispatch-warn { color: #d13c35; font-size: 12px; max-width: 300px; }
+
+.md-root .md-dispatch-job { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; padding: 10px 14px; border-radius: var(--r-md); background: color-mix(in srgb, #4176e6 8%, var(--card)); font-size: 12.5px; }
+.md-root .md-dispatch-job .md-dispatch-dot { position: static; width: 6px; height: 6px; }
+.md-root .md-dispatch-job span { color: var(--ink2); }
+.md-root .md-dispatch-job small { margin-left: auto; color: var(--ink3); max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.md-root .md-dispatch-sec { margin-top: 26px; }
+.md-root .md-dispatch-sec h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--ink2); text-transform: none; }
+.md-root .md-dispatch-sec h2 span { color: var(--ink4); font-weight: 400; font-variant-numeric: tabular-nums; }
+.md-root .md-dispatch-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+
+.md-root .md-dispatch-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--r-lg); background: var(--card); box-shadow: var(--dsw-elevation-soft); }
+.md-root .md-dispatch-thumb { width: 56px; height: 56px; border-radius: var(--r-sm); object-fit: cover; background: var(--hover); display: block; }
+.md-root .md-dispatch-main { display: flex; flex-direction: column; gap: 4px; text-align: left; min-width: 0; }
+.md-root .md-dispatch-main strong { font-size: 14px; font-weight: 500; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-root .md-dispatch-main span { display: flex; align-items: center; gap: 6px; color: var(--ink3); font-size: 12px; min-width: 0; }
+.md-root .md-dispatch-main em { font-style: normal; color: var(--ink4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-root .md-dispatch-dot { width: 5px; height: 5px; border-radius: 999px; background: var(--ink4); }
+.md-root .md-dispatch-dot.is-awaiting { background: #d39a2c; }
+.md-root .md-dispatch-dot.is-running { background: #4176e6; }
+.md-root .md-dispatch-dot.is-failed { background: #d13c35; }
+.md-root .md-dispatch-dot.is-live { background: #2fa36c; }
+.md-root .md-dispatch-dot.is-idle { background: var(--ink4); }
+.md-root .md-dispatch-acts { display: flex; gap: 6px; }
+.md-root .md-dispatch-acts a { text-decoration: none; color: inherit; }

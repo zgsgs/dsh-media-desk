@@ -9,6 +9,7 @@ let snapshot = {
   state: null, model: null, modelOk: null, modelError: null, canUndo: false, error: null,
   view: 'home', mode: 'scatter', focusId: null, sheetOrigin: null, dockOpen: true, studioDock: false, chatQuote: null, query: '', kindFilter: 'all', related: null,
   live: {}, settings: null, settingsOpen: false, modelPickOpen: false, thinking: false, toast: null, capture: null, dialog: null,
+  maitian: { ok: null, map: {} }, dispatchJob: null,
 }
 const listeners = new Set()
 
@@ -353,3 +354,51 @@ export function fetchInsights() {
   return request('insights')
 }
 
+
+// ── 麦田分发 ──────────────────────────────────────────────────────────
+// 只读镜像：麦田的 tasks / metrics 不进 state.json，界面用这份快照叠在日历上。
+export async function loadMaitian() {
+  try {
+    const data = await request('maitian')
+    setDesk({ maitian: data })
+    return data
+  } catch (err) {
+    setDesk({ maitian: { ok: false, error: err.message, map: {} } })
+    return null
+  }
+}
+
+/** 排进麦田：生成工程目录并驱动填表，进度用轮询回填。 */
+export async function dispatchToMaitian(id) {
+  try {
+    const job = await request('maitian/dispatch', { id })
+    setDesk({ dispatchJob: job })
+    toast(t('已排进麦田，正在填写投稿页…'))
+    const timer = setInterval(async () => {
+      const next = await request(`maitian/job?id=${encodeURIComponent(job.id)}`).catch(() => null)
+      if (!next?.state) return
+      setDesk({ dispatchJob: next })
+      if (next.state !== 'running') {
+        clearInterval(timer)
+        await loadMaitian()
+        toast(next.state === 'done' ? t('已到「待你点发布」，去麦田的浏览器点一下') : t('分发失败：{error}', { error: next.log?.slice(-1)[0] ?? '' }), { error: next.state !== 'done' })
+      }
+    }, 1500)
+    return job
+  } catch (err) {
+    report(err)
+    return null
+  }
+}
+
+/** 回采：把链接、播放量写回工作台。 */
+export async function pullMaitian(id) {
+  try {
+    const data = await request('maitian/pull', { id })
+    setDesk({ state: data.state })
+    await loadMaitian()
+    toast(t('已回采麦田数据'))
+  } catch (err) {
+    report(err)
+  }
+}

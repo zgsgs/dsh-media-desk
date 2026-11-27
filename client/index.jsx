@@ -3,7 +3,8 @@ import React from 'react'
 import { HomeView } from './canvas.jsx'
 import { ChatDock } from './chat.jsx'
 import { ContentView } from './content.jsx'
-import { captureFiles, captureUrl, dispatchOps, loadDesk, setDesk, undo, useDesk } from './desk.js'
+import { captureFiles, captureUrl, dispatchOps, loadDesk, loadMaitian, setDesk, undo, useDesk } from './desk.js'
+import { DispatchView } from './dispatch.jsx'
 import { InsightsView } from './insights.jsx'
 import { StyleView } from './style.jsx'
 import { ScheduleView } from './schedule.jsx'
@@ -21,12 +22,13 @@ const PANEL_ID = 'media-desk'
 const NAV = [
   { id: 'home', label: '灵感', navKey: '灵感（导航）' },
   { id: 'content', label: '内容' },
+  { id: 'dispatch', label: '分发' },
   { id: 'schedule', label: '排期' },
   { id: 'insights', label: '复盘' },
   { id: 'style', label: '风格', navKey: '风格（导航）' },
 ]
 
-const VIEWS = { home: HomeView, content: ContentView, schedule: ScheduleView, insights: InsightsView, style: StyleView }
+const VIEWS = { home: HomeView, content: ContentView, dispatch: DispatchView, schedule: ScheduleView, insights: InsightsView, style: StyleView }
 
 function CaptureDialog() {
   const capture = useDesk(s => s.capture)
@@ -122,7 +124,7 @@ function SampleBadge() {
   )
 }
 
-function Desk() {
+export function Desk() {
   // 切换语言时整棵树重新渲染
   useLang()
   const ready = useDesk(s => Boolean(s.state))
@@ -135,6 +137,12 @@ function Desk() {
   const narrow = width < 1020
 
   React.useEffect(() => { loadDesk() }, [])
+  // 麦田的分发状态只读轮询：刚点完发布、刚回采，日历上的圆点要跟得上
+  React.useEffect(() => {
+    loadMaitian()
+    const timer = setInterval(() => { loadMaitian() }, 20000)
+    return () => clearInterval(timer)
+  }, [])
   // 窗口窄的时候对话栏会盖住内容，默认收起，需要时再打开
   React.useEffect(() => {
     if (narrow) setDesk({ dockOpen: false })

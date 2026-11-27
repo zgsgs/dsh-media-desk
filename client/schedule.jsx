@@ -31,17 +31,23 @@ function Thumb({ item }) {
   return <span className="md-cal-thumb">{poster ? <img src={poster} alt="" draggable={false} loading="lazy" /> : null}</span>
 }
 
-function Chip({ item }) {
+// 麦田的分发状态：只做一个小圆点，不新增状态色
+const DOT = { awaiting_user: 'is-awaiting', filled: 'is-awaiting', running: 'is-running', failed: 'is-failed', not_logged_in: 'is-failed', published: 'is-live' }
+
+function Chip({ item, maitian }) {
   const shown = displayItem(item)
+  const task = maitian?.map?.[item.id]?.tasks?.find(row => row.platform === 'bilibili')
+  const dot = task ? DOT[task.state] : null
   return (
-    <button type="button" className={`md-cal-chip status-${item.status}`} draggable title={`${fmtTime(item.scheduledAt)} ${shown.title}`} onDragStart={event => startDrag(event, item.id)} onClick={() => openItem(item.id)}>
+    <button type="button" className={`md-cal-chip status-${item.status}`} draggable title={`${fmtTime(item.scheduledAt)} ${shown.title}${task ? ` · ${task.state}` : ''}`} onDragStart={event => startDrag(event, item.id)} onClick={() => openItem(item.id)}>
       <Thumb item={item} />
       <span className="md-cal-chip-text"><time>{fmtTime(item.scheduledAt)}</time><span>{shown.title}</span></span>
+      {dot ? <i className={`md-chip-dot ${dot}`} aria-hidden="true" /> : null}
     </button>
   )
 }
 
-function Calendar({ items }) {
+function Calendar({ items, maitian }) {
   const [cursor, setCursor] = React.useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [over, setOver] = React.useState(null)
   const days = useDayMap()
@@ -109,7 +115,7 @@ function Calendar({ items }) {
                 {ideas?.length || isToday ? <div className="md-cal-stamp"><Stamp list={ideas} today={isToday} label={t('{date}的灵感', { date: fmtDate(date) })} onOpen={() => openItem(ideas[0].id)} /></div> : null}
               </div>
               <div className="md-cal-posts">
-                {posts.slice(0, 2).map(item => <Chip key={item.id} item={item} />)}
+                {posts.slice(0, 2).map(item => <Chip key={item.id} item={item} maitian={maitian} />)}
                 {posts.length > 2 ? <span className="md-cal-more">{t('还有 {n} 条', { n: posts.length - 2 })}</span> : null}
               </div>
             </div>
@@ -189,10 +195,11 @@ function Rail({ items }) {
 export function ScheduleView() {
   useLang()
   const items = useDesk(s => s.state.items)
+  const maitian = useDesk(s => s.maitian)
   return (
     <div className="md-board-page">
       <div className="md-schedule">
-        <Calendar items={items} />
+        <Calendar items={items} maitian={maitian} />
         <Rail items={items} />
       </div>
     </div>
