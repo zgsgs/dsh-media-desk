@@ -12,7 +12,7 @@ import { generateToolImage, imageTool } from './image-tool.js'
 import { localIntent } from './intents.js'
 import { computeInsights, exportSkill, proposeRules } from './learn.js'
 import { createMonidRunner, fetchAccount, importPosts, monidStatus, postsToMaterial, resolveAccount, saveCovers } from './monid.js'
-import { maitianDir, maitianDispatch, maitianJob, maitianPlatforms, maitianPull, maitianStatus } from './maitian.js'
+import { maitianCheck, maitianDir, maitianDispatch, maitianJob, maitianPlatforms, maitianPull, maitianStatus } from './maitian.js'
 import { applyOps, newId } from './ops.js'
 import { applyRevision, Producer } from './produce.js'
 import { publicSettings, Settings, imageReady } from './settings.js'
@@ -334,6 +334,7 @@ async function route(ctx, store, desk, req, res) {
       const status = await maitianStatus()
       return json(res, 200, { ...status, dir: maitianDir() })
     }
+    if (path === 'maitian/check') return json(res, 200, await maitianCheck(String(url.searchParams.get('id') ?? '')))
     if (path === 'maitian/platforms') return json(res, 200, await maitianPlatforms())
     if (path === 'maitian/job') return json(res, 200, maitianJob(url.searchParams.get('id') ?? '') ?? {})
     return json(res, 404, { error: tr('接口不存在') })

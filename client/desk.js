@@ -402,6 +402,16 @@ export async function dispatchToMaitian(id, platform) {
   }
 }
 
+/** 体检：按发布契约生成一遍素材并校验，不落盘、不碰浏览器。 */
+export async function checkMaitian(id) {
+  try {
+    return await request(`maitian/check?id=${encodeURIComponent(id)}`)
+  } catch (err) {
+    report(err)
+    return null
+  }
+}
+
 /** 回采：把链接、播放量写回工作台。 */
 export async function pullMaitian(id) {
   try {

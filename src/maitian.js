@@ -52,6 +52,12 @@ export async function maitianPlatforms() {
   return platformCache.data
 }
 
+/** 素材体检：在临时目录按发布契约生成一遍并校验，返回平台清单与问题。 */
+export async function maitianCheck(itemId) {
+  const { stdout } = await run(process.execPath, [BRIDGE, 'check', itemId], { cwd: maitianDir(), timeout: 120000, maxBuffer: 10_000_000 })
+  return TAIL(stdout)
+}
+
 export function maitianJob(id) {
   return JOBS.get(id) ?? null
 }
@@ -60,10 +66,18 @@ export function maitianJob(id) {
 export function maitianDispatch(itemId, platformArg) {
   const platform = String(platformArg || '')
   const id = `mj_${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`
-  const job = { id, itemId, platform: platform || defaultPlatform(listPlatforms(null).list), state: 'running', step: '生成工程目录', log: [], startedAt: new Date().toISOString() }
+  const job = { id, itemId, platform: platform || defaultPlatform(listPlatforms(null).list), state: 'running', step: '体检发布素材', log: [], check: null, startedAt: new Date().toISOString() }
   JOBS.set(id, job)
   ;(async () => {
     try {
+      const checked = TAIL((await run(process.execPath, [BRIDGE, 'check', itemId], { cwd: maitianDir(), timeout: 120000, maxBuffer: 10_000_000 })).stdout)
+      job.check = checked
+      if (!checked.ok) {
+        job.state = 'failed'
+        job.step = '素材没过体检，先补内容'
+        job.log.push(...(checked.errors || []).slice(0, 4))
+        return
+      }
       const args = [BRIDGE, 'push', itemId]
       if (platform) args.push(platform)
       const pushed = TAIL((await run(process.execPath, args, { cwd: maitianDir(), timeout: 180000 })).stdout)

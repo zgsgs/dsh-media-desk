@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 工作台 ↔ 麦田 桥接
-//   push <itemId> [platform]  从 ~/.dsh/media-desk/state.json 取一条素材，生成/追加麦田工程目录与发布素材，
-//                             再调 make-publish 生成 publish.json 并校验（平台默认取麦田 manual 的第一个）
+//   push <itemId> [platform]  生成/刷新这一期的工程目录与发布素材（所有平台一次写全），
+//                             调 make-publish 生成 publish.json 并校验；platform 只决定这次跑哪个平台
+//   check <itemId>            只体检：在临时目录按同一份契约生成素材并校验，不落 NAS、不碰浏览器
 //   pull <itemId>             从麦田 hub.db 回读这一期的全部平台状态、链接与指标，写回 state.json
 //   status                    所有已分发素材的执行状态
 //   platforms                 麦田 config.json 里的平台清单（batches / auto / manual）
@@ -14,6 +15,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { listPlatforms, defaultPlatform, PLATFORM_META } from '../src/platforms.js';
+import { parseCheckOutput } from '../src/material.js';
 
 const HOME = os.homedir();
 const DESK = path.join(HOME, '.dsh/media-desk/state.json');
@@ -23,9 +25,11 @@ const cfg = JSON.parse(fs.readFileSync(path.join(MAITIAN, 'config.json'), 'utf8'
 const ROOT = cfg.rootPath.replace(/^~/, HOME);
 const META = path.join(HOME, '.dsh/media-desk/maitian-links.json'); // itemId → { episodeId, platform }
 const PLATFORMS = listPlatforms(cfg);
+const COVER_RATIO = { '4x3': 'cover-4x3.png', '3x4': 'cover-3x4.png', '16x9': 'cover-16x9.jpg' };
 
 const slug = (s) => String(s).replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 const platformName = (id) => PLATFORMS.list.find((p) => p.id === id)?.name ?? PLATFORM_META[id]?.name ?? id;
+const isPlatform = (id) => Boolean(PLATFORM_META[id] || PLATFORMS.list.some((p) => p.id === id));
 
 function loadDesk() { return JSON.parse(fs.readFileSync(DESK, 'utf8')); }
 function saveDesk(s) { fs.writeFileSync(DESK, JSON.stringify(s, null, 2) + '\n'); }
@@ -40,7 +44,7 @@ function entryOf(value) {
   return null;
 }
 
-// —— 发布素材：每个平台一段，追加写进同一份 md，publish.json 由麦田生成 ——
+// —— 发布素材：每个平台一段，一次写全，publish.json 由麦田生成 ——
 
 const HEADERS = {
   bilibili: '三、B站',
@@ -52,14 +56,15 @@ const HEADERS = {
   x: '八、X',
   instagram: '九、Instagram',
   threads: '十一、Threads',
-  zsz: '自有站点',
 }
 
+// 契约：同一份素材里，每个平台都要有标题/正文/话题，话题至少一个，标题不为空。
+// 这些是本地的「有没有」检查；长度、禁引流等平台细则交给麦田的插件 validate。
 const hashTags = (tags) => (tags || []).map((t) => `#${t}`).join(' ');
 
 function sectionOf(platform, it) {
-  const title = it.title || '';
-  const body = it.body || '';
+  const title = String(it.title || '').trim();
+  const body = String(it.body || '').trim();
   const tags = hashTags(it.tags);
   const head = HEADERS[platform] || platform;
   const sub = (mark) => `## ${head}\n\n${mark}`;
@@ -78,33 +83,24 @@ function sectionOf(platform, it) {
     case 'x':
     case 'instagram':
     case 'threads':
-    case 'zsz':
       return sub(`${title}\n\n${body}`.trim());
     default:
       return sub(`**标题：**\n${title}\n\n**正文：**\n${body}\n\n${tags}`);
   }
 }
 
-/** 把某个平台的段落插进 md：同名段落替换，没有就追加。 */
-function upsertSection(md, platform, section) {
-  const head = HEADERS[platform] || platform;
-  const chunks = md.split(/\n(?=## )/);
-  const keep = [];
-  let replaced = false;
-  for (const chunk of chunks) {
-    const m = chunk.match(/^## (?:[一二三四五六七八九十〇]+、)?(.+)\n?/);
-    if (m && (m[1].trim() === head || m[1].trim() === platform)) {
-      if (!replaced) { keep.push(section); replaced = true; }
-      continue;
-    }
-    keep.push(chunk);
-  }
-  if (!replaced) keep.push(section);
-  return keep.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+/** 素材 md：标题 + 序号 + 所有平台段落（自有站点 zsz 不进本仓库默认清单）。 */
+function materialMd(it, platforms) {
+  const head = `# ${String(it.title || '').trim()}\n\n> 序号：1\n\n`;
+  return head + platforms.map((id) => sectionOf(id, it)).join('\n\n') + '\n';
+}
+
+function coverRatios(platforms) {
+  return [...new Set(platforms.map((id) => PLATFORMS.list.find((p) => p.id === id)?.cover || PLATFORM_META[id]?.cover).filter(Boolean))];
 }
 
 function writeCover(poster, dir, ratio) {
-  const out = { '4x3': 'cover-4x3.png', '3x4': 'cover-3x4.png', '16x9': 'cover-16x9.jpg' }[ratio];
+  const out = COVER_RATIO[ratio];
   if (!out) return;
   const tmp = path.join(dir, `_crop-${ratio}.png`);
   const size = { '4x3': ['405', '540', '810', '1080'], '3x4': ['720', '540', '1080', '810'], '16x9': ['304', '540', '1080', '608'] }[ratio];
@@ -114,18 +110,63 @@ function writeCover(poster, dir, ratio) {
   fs.rmSync(tmp, { force: true });
 }
 
+function resolveAsset(p) {
+  const cand = [path.join(HOME, '.dsh', p || ''), path.join(ASSETS, path.basename(p || ''))];
+  return cand.find((c) => fs.existsSync(c));
+}
+
+/** 素材体检：把契约写进临时目录跑一遍麦田的 make-publish，拿真实的 errors / warnings。 */
+function check(itemId) {
+  const s = loadDesk();
+  const it = s.items.find((x) => x.id === itemId);
+  if (!it) throw new Error(`找不到素材 ${itemId}`);
+  const src = resolveAsset(it.media?.src);
+  const poster = resolveAsset(it.media?.poster) || src;
+  if (!src) throw new Error(`素材文件不存在：${it.media?.src}`);
+  if (!poster) throw new Error('封面海报不存在');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'md-check-'));
+  try {
+    fs.mkdirSync(path.join(dir, '封面'), { recursive: true });
+    fs.symlinkSync(src, path.join(dir, '成片.mp4'));
+    for (const ratio of coverRatios(PLATFORMS.list.map((p) => p.id))) writeCover(poster, dir, ratio);
+    const mdPath = path.join(dir, '发布素材.md');
+    fs.writeFileSync(mdPath, materialMd(it, PLATFORMS.list.map((p) => p.id)));
+    let out = '';
+    let code = 0;
+    try {
+      out = execFileSync('node', [path.join(MAITIAN, 'src/make-publish.mjs'), mdPath, dir], { encoding: 'utf8' });
+    } catch (error) {
+      out = String(error.stdout || '') + String(error.stderr || '');
+      code = Number(error.status || 1);
+    }
+    const parsed = parseCheckOutput(out);
+    let publish = null;
+    try { publish = JSON.parse(fs.readFileSync(path.join(dir, 'publish.json'), 'utf8')); } catch {}
+    return {
+      ok: code === 0 && parsed.errors.length === 0,
+      code,
+      platforms: publish ? Object.keys(publish.platforms || {}) : [],
+      covers: publish ? Object.keys(publish.covers || {}) : [],
+      schedule: publish?.schedule || null,
+      errors: parsed.errors,
+      warnings: parsed.warnings,
+    };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function push(itemId, platformArg) {
   const s = loadDesk();
   const it = s.items.find((x) => x.id === itemId);
   if (!it) throw new Error(`找不到素材 ${itemId}`);
-  const platform = platformArg && PLATFORM_META[platformArg] ? platformArg : defaultPlatform(PLATFORMS.list);
+  const platform = platformArg && isPlatform(platformArg) ? platformArg : defaultPlatform(PLATFORMS.list);
 
-  const resolve = (p) => {
-    const cand = [path.join(HOME, '.dsh', p || ''), path.join(ASSETS, path.basename(p || ''))];
-    return cand.find((c) => fs.existsSync(c));
-  };
-  const src = resolve(it.media?.src);
+  const src = resolveAsset(it.media?.src);
   if (!src) throw new Error(`素材文件不存在：${it.media?.src}`);
+  const poster = resolveAsset(it.media?.poster) || src;
+  if (!poster) throw new Error('封面海报不存在');
 
   const L = links();
   const old = entryOf(L[itemId]);
@@ -135,24 +176,28 @@ function push(itemId, platformArg) {
   fs.mkdirSync(path.join(dir, '封面'), { recursive: true });
 
   if (!fs.existsSync(path.join(dir, '成片.mp4'))) fs.copyFileSync(src, path.join(dir, '成片.mp4'));
-
-  const poster = resolve(it.media?.poster) || resolve(it.media?.src);
-  if (!poster) throw new Error('封面海报不存在');
-  const ratio = PLATFORMS.list.find((p) => p.id === platform)?.cover || PLATFORM_META[platform]?.cover || '4x3';
-  writeCover(poster, dir, ratio);
+  for (const ratio of coverRatios(PLATFORMS.list.map((p) => p.id))) {
+    const name = COVER_RATIO[ratio];
+    if (name && !fs.existsSync(path.join(dir, '封面', name))) writeCover(poster, dir, ratio);
+  }
 
   const mdPath = path.join(dir, '发布素材.md');
-  const head = `# ${it.title}\n\n> 序号：1\n\n`;
-  const base = fs.existsSync(mdPath) ? fs.readFileSync(mdPath, 'utf8') : head;
-  fs.writeFileSync(mdPath, upsertSection(base, platform, sectionOf(platform, it)));
+  fs.writeFileSync(mdPath, materialMd(it, PLATFORMS.list.map((p) => p.id)));
 
-  const out = execFileSync('node', [path.join(MAITIAN, 'src/make-publish.mjs'), mdPath, dir], { encoding: 'utf8' });
-  const ok = /✅ 校验通过/.test(out);
+  let out = '';
+  let code = 0;
+  try {
+    out = execFileSync('node', [path.join(MAITIAN, 'src/make-publish.mjs'), mdPath, dir], { encoding: 'utf8' });
+  } catch (error) {
+    out = String(error.stdout || '') + String(error.stderr || '');
+    code = Number(error.status || 1);
+  }
+  const parsed = parseCheckOutput(out);
   L[itemId] = { episodeId, platform };
   fs.mkdirSync(path.dirname(META), { recursive: true });
   fs.writeFileSync(META, JSON.stringify(L, null, 2) + '\n');
-  if (!ok) throw new Error(out);
-  return { dir, episodeId, platform, platformName: platformName(platform), out };
+  if (code !== 0 || parsed.errors.length) throw new Error(out);
+  return { dir, episodeId, platform, platformName: platformName(platform), platforms: PLATFORMS.list.map((p) => p.id), warnings: parsed.warnings, out };
 }
 
 function openDb() {
@@ -220,8 +265,9 @@ function statusAll() {
 const [cmd, id, platformArg] = process.argv.slice(2);
 try {
   if (cmd === 'push') console.log(JSON.stringify(push(id, platformArg), null, 2));
+  else if (cmd === 'check') console.log(JSON.stringify(check(id), null, 2));
   else if (cmd === 'pull') console.log(JSON.stringify(pull(id), null, 2));
   else if (cmd === 'status') console.log(JSON.stringify(statusAll()));
   else if (cmd === 'platforms') console.log(JSON.stringify(PLATFORMS));
-  else { console.error('用法：node tools/maitian-bridge.mjs push|pull|status|platforms <itemId> [platform]'); process.exit(2); }
+  else { console.error('用法：node tools/maitian-bridge.mjs push|check|pull|status|platforms <itemId> [platform]'); process.exit(2); }
 } catch (e) { console.error('❌ ' + e.message); process.exit(1); }

@@ -903,3 +903,8 @@ button.md-receipt:hover { transform: translateX(2px); }
 .md-root .md-plat em { font-style: normal; font-size: 10px; opacity: .65; }
 .md-root .md-dispatch-pick { display: flex; align-items: center; gap: 6px; }
 .md-root .md-dispatch-pick select { height: 26px; max-width: 92px; padding: 0 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink2); font-size: 12px; }
+.md-root .md-dispatch-checkwrap { display: flex; align-items: center; gap: 6px; }
+.md-root .md-dispatch-check { font-style: normal; font-size: 11px; line-height: 18px; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+.md-root .md-dispatch-check.is-ok { color: #1f7a50; background: color-mix(in srgb, #2fa36c 14%, transparent); }
+.md-root .md-dispatch-check.is-idle { color: var(--ink4); background: var(--hover); }
+.md-root .md-dispatch-check.is-bad { color: #b4271f; background: color-mix(in srgb, #d13c35 14%, transparent); }

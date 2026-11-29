@@ -1,7 +1,7 @@
 // 分发：机器填表，最后一下由你点。队列按素材分组，条内按平台显示状态。
 // 平台清单来自麦田配置（batches / manual / auto），这里不写死任何一个平台。
 import React from 'react'
-import { dispatchToMaitian, loadMaitian, loadPlatforms, openItem, pullMaitian, useDesk } from './desk.js'
+import { checkMaitian, dispatchToMaitian, loadMaitian, loadPlatforms, openItem, pullMaitian, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
 import { displayItem, posterOf } from './util.js'
 
@@ -69,6 +69,30 @@ function Pick({ item, platforms, tasks, busy }) {
   )
 }
 
+function Check({ item, busy }) {
+  const [result, setResult] = React.useState(null)
+  const [loading, setLoading] = React.useState(false)
+  const run = async () => {
+    setLoading(true)
+    const data = await checkMaitian(item.id)
+    setLoading(false)
+    if (data) setResult(data)
+  }
+  const usable = item.kind === 'video' && item.media?.src
+  if (!usable) return null
+  const badge = result
+    ? result.ok
+      ? <i className="md-dispatch-check is-ok" title={result.warnings.join('\n')}>{t('{n} 平台 · 通过', { n: (result.platforms || []).length })}</i>
+      : <i className="md-dispatch-check is-bad" title={result.errors.join('\n')}>{t('{n} 处待补', { n: (result.errors || []).length })}</i>
+    : <i className="md-dispatch-check is-idle">{t('未体检')}</i>
+  return (
+    <span className="md-dispatch-checkwrap">
+      {badge}
+      <button type="button" className="md-btn is-small" disabled={busy || loading} onClick={run}>{loading ? t('体检中…') : t('体检')}</button>
+    </span>
+  )
+}
+
 function Row({ item, maitian, platforms, busy }) {
   const tasks = tasksOf(maitian.map, item.id)
   const metric = (maitian.map?.[item.id]?.metrics ?? []).slice(-1)[0]
@@ -93,6 +117,7 @@ function Row({ item, maitian, platforms, busy }) {
       </button>
       <div className="md-dispatch-acts">
         {link ? <a className="md-btn is-small" href={link} target="_blank" rel="noreferrer">{t('看作品')}</a> : null}
+        <Check item={item} busy={busy} />
         <Pick item={item} platforms={platforms} tasks={tasks} busy={busy} />
         {tasks.length ? <button type="button" className="md-btn is-small" disabled={busy} onClick={() => pullMaitian(item.id)}>{t('同步')}</button> : null}
       </div>
