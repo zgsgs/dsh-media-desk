@@ -844,13 +844,23 @@ button.md-receipt:hover { transform: translateX(2px); }
 .md-version a { color: var(--accent, #6b5cff); text-decoration: none; }
 .md-version a:hover { text-decoration: underline; }
 
-/* ── 分发：日历上的一个小圆点 + 一页队列 ───────────────────────── */
-.md-root .md-cal-chip { position: relative; padding-right: 14px; }
-.md-root .md-chip-dot { position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 999px; }
-.md-root .md-chip-dot.is-awaiting { background: #d39a2c; box-shadow: 0 0 0 2px color-mix(in srgb, #d39a2c 22%, transparent); }
-.md-root .md-chip-dot.is-running { background: #4176e6; }
-.md-root .md-chip-dot.is-failed { background: #d13c35; box-shadow: 0 0 0 2px color-mix(in srgb, #d13c35 20%, transparent); }
-.md-root .md-chip-dot.is-live { background: #2fa36c; }
+/* ── 分发：日历条目左侧状态条、日程格「待点 / 失败」角标 + 一页队列 ───────── */
+.md-root .md-cal-chip { position: relative; padding-left: 4px; }
+.md-root .md-cal-chip.has-await::before,
+.md-root .md-cal-chip.has-running::before,
+.md-root .md-cal-chip.has-failed::before,
+.md-root .md-cal-chip.has-live::before { content: ''; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; border-radius: 3px 0 0 3px; }
+.md-root .md-cal-chip.has-await::before { background: #d39a2c; }
+.md-root .md-cal-chip.has-running::before { background: #4176e6; }
+.md-root .md-cal-chip.has-failed::before { background: #d13c35; }
+.md-root .md-cal-chip.has-live::before { background: #2fa36c; }
+.md-cal-date-wrap { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.md-cal-flag { flex: none; display: inline-flex; align-items: center; height: 15px; padding: 0 4px; border-radius: 4px; font-size: 9.5px; line-height: 15px; letter-spacing: .01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.md-cal-flag.is-await { color: #8a5a00; background: color-mix(in srgb, #d39a2c 20%, transparent); }
+.md-cal-flag.is-failed { color: #b4271f; background: color-mix(in srgb, #d13c35 16%, transparent); }
+.md-cal-stats .is-alert dt { color: #8a5a00; }
+.md-cal-stats .is-alert dd { color: #8a5a00; }
+.md-cal-stats .is-alert small { color: #8a5a00; opacity: .75; }
 
 .md-root .md-dispatch { max-width: 920px; margin: 0 auto; }
 .md-root .md-dispatch-head { display: flex; align-items: flex-end; gap: 16px; padding-bottom: 6px; }

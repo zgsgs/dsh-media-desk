@@ -31,18 +31,35 @@ function Thumb({ item }) {
   return <span className="md-cal-thumb">{poster ? <img src={poster} alt="" draggable={false} loading="lazy" /> : null}</span>
 }
 
-// 麦田的分发状态：只做一个小圆点，不新增状态色
-const DOT = { awaiting_user: 'is-awaiting', filled: 'is-awaiting', running: 'is-running', failed: 'is-failed', not_logged_in: 'is-failed', published: 'is-live' }
+// 麦田的分发状态：条目左侧一根 3px 竖条，日程格右上角给「待点 / 失败」的数字，不新增状态色
+const TASK_KIND = {
+  failed: 'failed',
+  not_logged_in: 'failed',
+  awaiting_user: 'await',
+  filled: 'await',
+  running: 'running',
+  published: 'live',
+}
+const KIND_LABEL = { await: '待点发布', running: '填写中', failed: '填写失败', live: '已发布' }
+const KIND_ORDER = ['failed', 'running', 'await', 'live']
+
+/** 一条内容在所有平台任务里的合并状态：异常优先，其次填写中、待点、已发布。 */
+export function taskKind(maitian, id) {
+  const tasks = maitian?.map?.[id]?.tasks ?? []
+  if (!tasks.length) return null
+  const kinds = new Set(tasks.map(task => TASK_KIND[task.state]).filter(Boolean))
+  const kind = KIND_ORDER.find(k => kinds.has(k)) ?? null
+  return kind ? { kind, total: tasks.length, live: tasks.filter(task => TASK_KIND[task.state] === 'live').length } : null
+}
 
 function Chip({ item, maitian }) {
   const shown = displayItem(item)
-  const task = maitian?.map?.[item.id]?.tasks?.find(row => row.platform === 'bilibili')
-  const dot = task ? DOT[task.state] : null
+  const state = taskKind(maitian, item.id)
+  const hint = state ? ` · ${KIND_LABEL[state.kind]}${state.total > 1 ? ` ${state.live}/${state.total}` : ''}` : ''
   return (
-    <button type="button" className={`md-cal-chip status-${item.status}`} draggable title={`${fmtTime(item.scheduledAt)} ${shown.title}${task ? ` · ${task.state}` : ''}`} onDragStart={event => startDrag(event, item.id)} onClick={() => openItem(item.id)}>
+    <button type="button" className={`md-cal-chip status-${item.status}${state ? ` has-${state.kind}` : ''}`} draggable title={`${fmtTime(item.scheduledAt)} ${shown.title}${hint}`} onDragStart={event => startDrag(event, item.id)} onClick={() => openItem(item.id)}>
       <Thumb item={item} />
       <span className="md-cal-chip-text"><time>{fmtTime(item.scheduledAt)}</time><span>{shown.title}</span></span>
-      {dot ? <i className={`md-chip-dot ${dot}`} aria-hidden="true" /> : null}
     </button>
   )
 }
@@ -74,6 +91,7 @@ function Calendar({ items, maitian }) {
   const monthIdeas = [...days.entries()].filter(([key]) => key.startsWith(prefix)).reduce((sum, [, list]) => sum + list.length, 0)
   const monthPosts = [...byDay.keys()].filter(key => key.startsWith(prefix)).reduce((sum, key) => sum + byDay.get(key).length, 0)
   const streak = computeStreak(items)
+  const awaitingMonth = items.filter(item => item.scheduledAt && dayKey(item.scheduledAt).startsWith(prefix) && taskKind(maitian, item.id)?.kind === 'await').length
   return (
     <section className="md-tile md-cal-tile">
       <header className="md-cal-head">
@@ -83,6 +101,7 @@ function Calendar({ items, maitian }) {
           <div><dt>{t('连续记录')}</dt><dd>{streak}<small>{unit(streak, '天')}</small></dd></div>
           <div><dt>{t('本月灵感')}</dt><dd>{monthIdeas}<small>{t('条')}</small></dd></div>
           <div><dt>{t('本月发布')}</dt><dd>{monthPosts}<small>{t('条')}</small></dd></div>
+          {awaitingMonth ? <div className="is-alert"><dt>{t('待你点')}</dt><dd>{awaitingMonth}<small>{t('条')}</small></dd></div> : null}
         </dl>
         <span className="md-grow" />
         <IconButton icon="chevL" label={t('上个月')} onClick={() => setCursor(new Date(y, m - 1, 1))} />
@@ -94,6 +113,10 @@ function Calendar({ items, maitian }) {
         {rows.map((date) => {
           const key = dayKey(date)
           const posts = byDay.get(key) ?? []
+          const states = posts.map(item => taskKind(maitian, item.id)).filter(Boolean)
+          const awaiting = states.filter(state => state.kind === 'await').length
+          const failed = states.filter(state => state.kind === 'failed').length
+          const dayFlag = awaiting ? { kind: 'await', n: awaiting, label: '待点 {n}' } : failed ? { kind: 'failed', n: failed, label: '失败 {n}' } : null
           const ideas = days.get(key)
           const isToday = key === today
           return (
@@ -111,7 +134,10 @@ function Calendar({ items, maitian }) {
               }}
             >
               <div className="md-cal-cell-top">
-                <span className="md-cal-date">{date.getDate()}</span>
+                <span className="md-cal-date-wrap">
+                  <span className="md-cal-date">{date.getDate()}</span>
+                  {dayFlag ? <span className={`md-cal-flag is-${dayFlag.kind}`}>{t(dayFlag.label, { n: dayFlag.n })}</span> : null}
+                </span>
                 {ideas?.length || isToday ? <div className="md-cal-stamp"><Stamp list={ideas} today={isToday} label={t('{date}的灵感', { date: fmtDate(date) })} onOpen={() => openItem(ideas[0].id)} /></div> : null}
               </div>
               <div className="md-cal-posts">
