@@ -48,7 +48,7 @@ export class Settings {
       next.image.source = image.source
     }
     if (image.protocol !== undefined) {
-      if (!['openai', 'bailian', 'wan'].includes(image.protocol)) throw Object.assign(new Error(tr('生图协议无效')), { status: 400 })
+      if (!['openai', 'ark', 'bailian', 'wan'].includes(image.protocol)) throw Object.assign(new Error(tr('生图协议无效')), { status: 400 })
       next.image.protocol = image.protocol
     }
     for (const key of ['model', 'size', 'quality']) {

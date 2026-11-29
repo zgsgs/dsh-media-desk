@@ -122,9 +122,7 @@ async function downloadImage(entry, image, fetchImpl, signal) {
   throw last
 }
 
-async function requestOpenAI(image, prompt, fetchImpl, signal) {
-  const extra = image.extra ? JSON.parse(image.extra) : {}
-  const body = { model: image.model, prompt, n: 1, ...(image.size ? { size: image.size } : {}), ...(image.quality ? { quality: image.quality } : {}), ...extra }
+async function requestImages(image, prompt, body, fetchImpl, signal) {
   const res = await fetchImpl(`${image.baseUrl}/images/generations`, {
     method: 'POST',
     headers: { authorization: `Bearer ${image.apiKey}`, 'content-type': 'application/json' },
@@ -150,6 +148,23 @@ async function requestOpenAI(image, prompt, fetchImpl, signal) {
   const error = new Error(entry?.file_path ? tr('生图服务只返回了它本机的文件路径，没有可下载的地址') : tr('生图服务没有返回图片'))
   error.retryable = !data
   throw error
+}
+
+/** OpenAI 兼容接口：保留 n=1，部分网关靠它明确只要一张。 */
+async function requestOpenAI(image, prompt, fetchImpl, signal) {
+  const extra = image.extra ? JSON.parse(image.extra) : {}
+  const body = { model: image.model, prompt, n: 1, ...(image.size ? { size: image.size } : {}), ...(image.quality ? { quality: image.quality } : {}), ...extra }
+  return requestImages(image, prompt, body, fetchImpl, signal)
+}
+
+/**
+ * 火山方舟：图像接口和 OpenAI 形状一致，但不接受 n / quality 这类 OpenAI 专有字段；
+ * 尺寸支持 1K/1.5K/2K 档位或「宽x高」，默认不加水印，返回值仍兼容 data[0].url / b64_json。
+ */
+async function requestArk(image, prompt, fetchImpl, signal) {
+  const extra = image.extra ? JSON.parse(image.extra) : {}
+  const body = { model: image.model, prompt, ...(image.size ? { size: image.size } : {}), ...extra }
+  return requestImages(image, prompt, body, fetchImpl, signal)
 }
 
 /** 用户可能贴完整端点、带 /api/v1 或只贴域名，统一归一成域名根。 */
@@ -343,6 +358,7 @@ async function requestWan(image, prompt, fetchImpl, signal, pollIntervalMs = 300
 async function requestOnce(image, prompt, fetchImpl, signal, options) {
   if (image.protocol === 'bailian') return requestBailian(image, prompt, fetchImpl, signal)
   if (image.protocol === 'wan') return requestWan(image, prompt, fetchImpl, signal, options.pollIntervalMs)
+  if (image.protocol === 'ark') return requestArk(image, prompt, fetchImpl, signal)
   return requestOpenAI(image, prompt, fetchImpl, signal)
 }
 

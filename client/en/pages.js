@@ -239,6 +239,7 @@ export const PAGES = {
   成稿保存到: 'Save drafts to',
   生图模型: 'Image model',
   '支持 OpenAI 兼容图片接口（/images/generations），以及阿里云百炼的千问同步接口和万相异步接口。': 'Works with OpenAI-compatible image APIs (/images/generations), plus Alibaba Bailian Qwen sync and Wan async endpoints.',
+  '方舟生图按张计费，需先在控制台开通 Seedream；标准 API Key 用 /api/v3，Agent Plan Key 用 /api/plan/v3。': 'Ark image generation is billed per image and Seedream must be enabled in the console first. Standard API keys use /api/v3; Agent Plan keys use /api/plan/v3.',
   接口地址: 'Endpoint',
   接口协议: 'API protocol',
   'OpenAI 兼容': 'OpenAI compatible',
