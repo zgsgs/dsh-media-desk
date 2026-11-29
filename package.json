@@ -58,5 +58,8 @@
     "cordis.patch.yml",
     "README.md",
     "LICENSE"
-  ]
+  ],
+  "dependencies": {
+    "playwright-core": "^1.65.1"
+  }
 }

@@ -412,6 +412,41 @@ export async function checkMaitian(id) {
   }
 }
 
+/** 打开平台浏览器，让用户扫码登录；窗口保持开着。 */
+export async function openPlatformLogin(platform = 'bilibili') {
+  try {
+    const data = await request('publish/login', { platform })
+    toast(t('浏览器已打开，登录后再点「自动填表」'))
+    return data
+  } catch (err) {
+    report(err)
+    return null
+  }
+}
+
+/** 自动填表：上传、标题、简介、话题，停在发布按钮前，不替你点发布。 */
+export async function autoFillMaitian(id, platform = 'bilibili') {
+  try {
+    const job = await request('publish/fill', { id, platform })
+    setDesk({ executorJob: job })
+    toast(t('正在自动填表，别关浏览器…'))
+    const timer = setInterval(async () => {
+      const next = await request(`publish/job?id=${encodeURIComponent(job.id)}`).catch(() => null)
+      if (!next?.step) return
+      setDesk({ executorJob: next })
+      if (next.step === 'awaiting_confirm' || next.step === 'failed') {
+        clearInterval(timer)
+        await loadMaitian()
+        toast(next.step === 'awaiting_confirm' ? t('已填好，去浏览器点发布') : t('自动填表失败：{error}', { error: next.detail || '' }), { error: next.step === 'failed' })
+      }
+    }, 2000)
+    return job
+  } catch (err) {
+    report(err)
+    return null
+  }
+}
+
 /** 人工发完：回填链接，按实际发布时间对账。 */
 export async function markMaitian(id, platform) {
   const url = window.prompt(t('作品链接（可留空）'), '')

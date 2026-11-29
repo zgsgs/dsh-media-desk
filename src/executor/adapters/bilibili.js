@@ -1,0 +1,89 @@
+// B站适配器：只填表，不点发布。选择器来自本地 selectors/bilibili.json。
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'url'
+import { pick, shot } from '../driver.js'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const RULES = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'selectors', 'bilibili.json'), 'utf8'))
+
+const err = (code, message) => Object.assign(new Error(message), { code })
+
+export const meta = { id: 'bilibili', name: 'B站', loginUrl: RULES.uploadUrl, uploadUrl: RULES.uploadUrl }
+
+function isLoginWall(page) {
+  try {
+    const url = new URL(page.url())
+    return RULES.loginHosts.some((host) => url.hostname.includes(host))
+  } catch { return false }
+}
+
+async function waitUpload(page, onStep) {
+  onStep?.('等待视频上传')
+  const deadline = Date.now() + 8 * 60 * 1000
+  while (Date.now() < deadline) {
+    for (const sel of RULES.uploadDone) {
+      if (await page.locator(sel).first().isVisible().catch(() => false)) return true
+    }
+    await page.waitForTimeout(2000)
+  }
+  return false
+}
+
+/** 打开投稿页，登录后停留，供用户扫码。 */
+export async function openLogin(ctx) {
+  const page = await ctx.newPage()
+  await page.goto(meta.loginUrl, { waitUntil: 'domcontentloaded', timeout: 60000 })
+  await page.waitForTimeout(1200)
+  return { page, url: page.url() }
+}
+
+/**
+ * 填表：上传成片 → 标题 → 简介 → 话题，最后停在「发布」按钮前。
+ * 返回 { ok, screenshot, url, warnings }；失败抛带 code 的错误。
+ */
+export async function fill(ctx, pkg, { screenshotPath, onStep } = {}) {
+  const page = await ctx.newPage()
+  try {
+    onStep?.('打开 B 站投稿页')
+    await page.goto(meta.loginUrl, { waitUntil: 'domcontentloaded', timeout: 60000 })
+    await page.waitForTimeout(1800)
+    if (isLoginWall(page)) {
+      await shot(page, screenshotPath)
+      throw err('not_logged_in', 'B站还没登录：先点「打开 B站」扫码，再回来自动填表')
+    }
+
+    onStep?.('选择成片')
+    const fileInput = await pick(page, RULES.fileInput)
+    if (!fileInput) throw err('selector_missing', '找不到上传入口，B站投稿页可能改版了（已截图）')
+    await fileInput.setInputFiles(pkg.media)
+
+    const uploaded = await waitUpload(page, onStep)
+    onStep?.('填写标题、简介、话题')
+
+    const warnings = []
+    const titleBox = await pick(page, RULES.title) || page.getByPlaceholder(/标题/).first()
+    if (await titleBox.count().catch(() => 0)) await titleBox.fill(pkg.title.slice(0, 80))
+    else warnings.push('没找到标题输入框，请人工补标题')
+
+    const descBox = await pick(page, RULES.desc) || page.getByPlaceholder(/简介/).first()
+    if (await descBox.count().catch(() => 0)) {
+      await descBox.click().catch(() => {})
+      await descBox.fill(pkg.body).catch(async () => { await descBox.type(pkg.body, { delay: 20 }) })
+    } else warnings.push('没找到简介输入框，请人工补简介')
+
+    const tagBox = await pick(page, RULES.tags)
+    if (tagBox) {
+      for (const tag of (pkg.tags || []).slice(0, 12)) {
+        await tagBox.fill(tag).catch(() => {})
+        await tagBox.press('Enter').catch(() => {})
+      }
+    } else warnings.push('没找到话题输入框，请人工补话题')
+
+    await shot(page, screenshotPath)
+    if (!uploaded) warnings.push('没看到「上传完成」，视频可能还在传，请看一眼截图')
+    return { ok: true, screenshot: screenshotPath, url: page.url(), warnings, title: pkg.title }
+  } finally {
+    await page.close().catch(() => {})
+  }
+}

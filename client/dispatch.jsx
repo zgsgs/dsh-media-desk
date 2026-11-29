@@ -1,12 +1,14 @@
 // 分发：机器填表，最后一下由你点。队列按素材分组，条内按平台显示状态。
 // 平台清单来自麦田配置（batches / manual / auto），这里不写死任何一个平台。
 import React from 'react'
-import { checkMaitian, dispatchToMaitian, loadMaitian, loadPlatforms, markMaitian, openItem, pullMaitian, useDesk } from './desk.js'
+import { autoFillMaitian, checkMaitian, dispatchToMaitian, loadMaitian, loadPlatforms, markMaitian, openItem, openPlatformLogin, pullMaitian, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
 import { displayItem, posterOf } from './util.js'
 
 const STATE = {
   awaiting_user: ['待你点发布', 'is-awaiting'],
+  awaiting_confirm: ['待确认发布', 'is-awaiting'],
+  filling: ['自动填表中', 'is-running'],
   filled: ['已填写', 'is-awaiting'],
   running: ['正在填写', 'is-running'],
   failed: ['异常', 'is-failed'],
@@ -15,7 +17,7 @@ const STATE = {
 }
 
 // 一条素材可能有多个平台任务：行状态取最需要人管的那一个。
-const RANK = { failed: 6, not_logged_in: 5, awaiting_user: 4, filled: 3, running: 2, published: 1 }
+const RANK = { failed: 7, not_logged_in: 6, awaiting_user: 5, awaiting_confirm: 4, filling: 4, filled: 3, running: 3, published: 1 }
 
 function tasksOf(map, id) {
   return map?.[id]?.tasks ?? []
@@ -108,7 +110,9 @@ function Row({ item, maitian, platforms, busy }) {
     ? t('对账：{name} 偏 {n} 分', { name: platforms.find((p) => p.id === alert.platform)?.name ?? alert.platform, n: alert.driftMinutes })
     : null
   const reviewDone = (tracking?.plan ?? []).filter((m) => m.state === 'done').length
-  const awaiting = tasks.find((x) => x.state === 'awaiting_user')
+  const awaiting = tasks.find((x) => x.state === 'awaiting_user' || x.state === 'awaiting_confirm')
+  const bil = tasks.find((x) => x.platform === 'bilibili')
+  const needsLogin = bil && /登录/.test(bil.detail || '')
   return (
     <li className={`md-dispatch-row ${tone}`}>
       <Thumb item={item} />
@@ -128,6 +132,8 @@ function Row({ item, maitian, platforms, busy }) {
         {link ? <a className="md-btn is-small" href={link} target="_blank" rel="noreferrer">{t('看作品')}</a> : null}
         <Check item={item} busy={busy} />
         <Pick item={item} platforms={platforms} tasks={tasks} busy={busy} />
+        {bil && ['awaiting_user', 'failed'].includes(bil.state) ? <button type="button" className="md-btn is-small" disabled={busy} onClick={() => autoFillMaitian(item.id, 'bilibili')}>{t('自动填表')}</button> : null}
+        {needsLogin ? <button type="button" className="md-btn is-small" onClick={() => openPlatformLogin('bilibili')}>{t('打开B站')}</button> : null}
         {awaiting ? <button type="button" className="md-btn is-small" disabled={busy} onClick={() => markMaitian(item.id, awaiting.platform)}>{t('标记已发')}</button> : null}
         {tasks.length ? <button type="button" className="md-btn is-small" disabled={busy} onClick={() => pullMaitian(item.id)}>{t('同步')}</button> : null}
       </div>

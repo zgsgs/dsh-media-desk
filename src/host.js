@@ -18,6 +18,7 @@ import { applyRevision, Producer } from './produce.js'
 import { publicSettings, Settings, imageReady } from './settings.js'
 import { normalizeStyle, referenceExcerpt, stylePrompts } from './style.js'
 import { dueMilestones, reviewPlan } from './schedules.js'
+import { getJob as getPublishJob, openLogin as openPlatformLogin, startFill } from './executor/index.js'
 import { dshHome, Store } from './store.js'
 import { currentLang, platformName, tr, withLang } from './i18n.js'
 import { localizeSamples, samplesNeedLocale } from './seed.js'
@@ -344,6 +345,7 @@ async function route(ctx, store, desk, req, res) {
     if (path === 'maitian/check') return json(res, 200, await maitianCheck(String(url.searchParams.get('id') ?? '')))
     if (path === 'maitian/platforms') return json(res, 200, await maitianPlatforms())
     if (path === 'maitian/job') return json(res, 200, maitianJob(url.searchParams.get('id') ?? '') ?? {})
+    if (path === 'publish/job') return json(res, 200, getPublishJob(url.searchParams.get('id') ?? '') ?? {})
     return json(res, 404, { error: tr('接口不存在') })
   }
   if (method !== 'POST') return json(res, 405, { error: tr('不支持的方法') })
@@ -435,6 +437,8 @@ async function route(ctx, store, desk, req, res) {
     }
     case 'capture-url': return json(res, 200, await addFromUrl(ctx, store, body))
     case 'maitian/dispatch': return json(res, 200, maitianDispatch(String(body.id), body.platform ? String(body.platform) : undefined))
+    case 'publish/login': return json(res, 200, await openPlatformLogin(String(body.platform || 'bilibili')))
+    case 'publish/fill': return json(res, 200, startFill(String(body.id), String(body.platform || 'bilibili')))
     case 'maitian/mark': return json(res, 200, await maitianMark(String(body.id), String(body.platform), body.url ? String(body.url) : ''))
     case 'maitian/pull': {
       const result = await maitianPull(String(body.id))
