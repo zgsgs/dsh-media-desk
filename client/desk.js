@@ -437,7 +437,8 @@ export async function autoFillMaitian(id, platform = 'bilibili') {
       if (next.step === 'awaiting_confirm' || next.step === 'failed') {
         clearInterval(timer)
         await loadMaitian()
-        toast(next.step === 'awaiting_confirm' ? t('已填好，去浏览器点发布') : t('自动填表失败：{error}', { error: next.detail || '' }), { error: next.step === 'failed' })
+        const doneText = next.result?.draftSaved ? t('已填好并存进 B站草稿箱，去稿件管理打开草稿发布') : t('已填好，去浏览器点发布')
+        toast(next.step === 'awaiting_confirm' ? doneText : t('自动填表失败：{error}', { error: next.detail || '' }), { error: next.step === 'failed' })
       }
     }, 2000)
     return job

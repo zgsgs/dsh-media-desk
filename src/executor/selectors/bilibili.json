@@ -29,5 +29,9 @@
   "loginWall": [
     "input[placeholder*='请输入账号']",
     "text=扫码登录"
+  ],
+  "saveDraft": [
+    "button:has-text(\"存草稿\")",
+    "text=存草稿"
   ]
 }

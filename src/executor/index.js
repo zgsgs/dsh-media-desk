@@ -66,8 +66,9 @@ export function startFill(itemId, platform = 'bilibili') {
         screenshotPath,
         onStep: (detail) => updateJob(job.id, { step: 'filling', detail, logLine: detail }),
       })
-      updateJob(job.id, { step: 'awaiting_confirm', detail: '已填好，去浏览器点发布', result: { screenshot: result.screenshot, warnings: result.warnings, url: result.url }, logLine: `已填好：${result.warnings.join('；') || '无警告'}` })
-      setTask(itemId, platform, { state: 'awaiting_confirm', detail: '已填好，去浏览器点发布，发完回来标记' })
+      const detail = result.draftSaved ? '已存入草稿箱，去稿件管理打开草稿发布' : '已填好，去浏览器点发布'
+      updateJob(job.id, { step: 'awaiting_confirm', detail, result: { screenshot: result.screenshot, warnings: result.warnings, url: result.url, draftSaved: Boolean(result.draftSaved) }, logLine: result.draftSaved ? '已填入并存草稿' : `已填好：${result.warnings.join('；') || '无警告'}` })
+      setTask(itemId, platform, { state: 'awaiting_confirm', detail: `${detail}，发完回来标记` })
     } catch (error) {
       const message = String(error.message || error)
       updateJob(job.id, { step: 'failed', detail: message, error: error.code || 'error', logLine: `失败：${message}` })

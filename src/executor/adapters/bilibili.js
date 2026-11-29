@@ -97,9 +97,19 @@ export async function fill(ctx, pkg, { screenshotPath, onStep } = {}) {
       }
     } else warnings.push('没找到话题输入框，请人工补话题')
 
+    // 点「存草稿」而不是「立即投稿」：让内容落到后台草稿箱，用户之后自己打开草稿发布。
+    let draftSaved = false
+    const draftBox = await pick(page, RULES.saveDraft)
+    if (draftBox) {
+      await draftBox.click().catch(() => {})
+      await page.waitForTimeout(2500)
+      draftSaved = true
+    } else {
+      warnings.push('没找到「存草稿」按钮，内容只在当前页面，关掉浏览器就会丢')
+    }
     await shot(page, screenshotPath)
     if (!uploaded) warnings.push('没看到「上传完成」，视频可能还在传，请看一眼截图')
-    return { ok: true, screenshot: screenshotPath, url: page.url(), warnings, title: pkg.title }
+    return { ok: true, screenshot: screenshotPath, url: page.url(), warnings, title: pkg.title, draftSaved }
   } catch (error) {
     // 失败也把页面留着：登录墙要让用户直接扫码，选择器缺失要让人看现场。
     await shot(page, screenshotPath).catch(() => {})
