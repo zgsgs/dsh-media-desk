@@ -16,6 +16,8 @@ import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { listPlatforms, defaultPlatform, PLATFORM_META } from '../src/platforms.js';
 import { parseCheckOutput } from '../src/material.js';
+import { reconcile } from '../src/tracking.js';
+import { reviewPlan } from '../src/schedules.js';
 
 const HOME = os.homedir();
 const DESK = path.join(HOME, '.dsh/media-desk/state.json');
@@ -228,6 +230,12 @@ function pull(itemId) {
   const published = tasks.find((t) => t.published_at);
   if (published && !it.publishedAt) it.publishedAt = published.published_at;
 
+  // 对账：计划时间取 publish.json 的 schedule，没有就用工作台排队时间
+  let pj = null;
+  try { pj = JSON.parse(fs.readFileSync(path.join(ROOT, entry.episodeId, 'publish.json'), 'utf8')); } catch {}
+  const expected = pj?.schedule || it.scheduledAt || published?.published_at || null;
+  it.reconcile = reconcile(expected, tasks);
+
   s.metrics = (s.metrics || []).filter((m) => m.itemId !== itemId);
   for (const row of rows) {
     s.metrics.push({
@@ -243,7 +251,14 @@ function pull(itemId) {
     });
   }
   saveDesk(s);
-  return { episodeId: entry.episodeId, task: byPlatform[entry.platform] || tasks[0], tasks, metrics: rows.slice(-1)[0] || null };
+  return {
+    episodeId: entry.episodeId,
+    task: byPlatform[entry.platform] || tasks[0],
+    tasks,
+    metrics: rows.slice(-1)[0] || null,
+    reconcile: it.reconcile,
+    plan: reviewPlan(it.publishedAt, it.reviews),
+  };
 }
 
 function statusAll() {

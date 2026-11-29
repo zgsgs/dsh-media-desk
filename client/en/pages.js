@@ -318,6 +318,8 @@ export const PAGES = {
   未分发: 'Not dispatched',
   体检: 'Check material',
   未体检: 'Not checked',
+  '复盘 {done}/3': 'Reviews {done}/3',
+  '对账：{name} 偏 {n} 分': 'Timing: {name} off by {n} min',
   '体检中…': 'Checking…',
   '{n} 平台 · 通过': '{n} platforms · ready',
   '{n} 处待补': '{n} to fix',

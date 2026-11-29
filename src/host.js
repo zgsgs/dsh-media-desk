@@ -17,6 +17,7 @@ import { applyOps, newId } from './ops.js'
 import { applyRevision, Producer } from './produce.js'
 import { publicSettings, Settings, imageReady } from './settings.js'
 import { normalizeStyle, referenceExcerpt, stylePrompts } from './style.js'
+import { dueMilestones, reviewPlan } from './schedules.js'
 import { dshHome, Store } from './store.js'
 import { currentLang, platformName, tr, withLang } from './i18n.js'
 import { localizeSamples, samplesNeedLocale } from './seed.js'
@@ -332,7 +333,13 @@ async function route(ctx, store, desk, req, res) {
     if (path === 'version') return json(res, 200, await desk.versionCheck.read())
     if (path === 'maitian') {
       const status = await maitianStatus()
-      return json(res, 200, { ...status, dir: maitianDir() })
+      const state = await store.read()
+      const tracking = {}
+      for (const item of state.items || []) {
+        if (!item.publishedAt && !item.reconcile) continue
+        tracking[item.id] = { plan: reviewPlan(item.publishedAt, item.reviews), reconcile: item.reconcile ?? null }
+      }
+      return json(res, 200, { ...status, dir: maitianDir(), tracking })
     }
     if (path === 'maitian/check') return json(res, 200, await maitianCheck(String(url.searchParams.get('id') ?? '')))
     if (path === 'maitian/platforms') return json(res, 200, await maitianPlatforms())
@@ -473,6 +480,31 @@ export function requestRejection(ctx, req) {
 
 export const name = 'dsh-media-desk'
 
+// 复盘节奏：每 30 分钟扫一次，发布后第 1/3/7 天各回采一次（只跑没跑过的节点）。
+export const TRACKING_TICK_MS = 30 * 60 * 1000
+
+export async function trackingTick(store, now = Date.now()) {
+  let pulled = 0
+  const state = await store.read()
+  for (const item of state.items || []) {
+    if (!item.publishedAt) continue
+    const due = dueMilestones(item.publishedAt, item.reviews, now)
+    if (!due.length) continue
+    try { await maitianPull(item.id) } catch { continue }
+    const fresh = await store.read()
+    const views = (fresh.metrics || []).filter(m => m.itemId === item.id).reduce((sum, m) => sum + (m.views || 0), 0)
+    await store.mutate(tr('按 1/3/7 天回采'), (draft) => {
+      const row = draft.items.find(x => x.id === item.id)
+      if (!row) return draft
+      row.reviews = row.reviews || {}
+      for (const day of due) row.reviews[`d${day}`] = { at: new Date(now).toISOString(), views }
+      return draft
+    })
+    pulled++
+  }
+  return pulled
+}
+
 export default {
   inject: ['webServer', 'connection'],
   apply(ctx) {
@@ -485,6 +517,11 @@ export default {
     })
     const monid = createMonidRunner()
     const desk = { settings, producer, monid, versionCheck: createVersionCheck() }
+    ctx.effect(() => {
+      const timer = setInterval(() => { trackingTick(store).catch(() => {}) }, TRACKING_TICK_MS)
+      timer.unref?.() // 不让定时器占住进程退出（测试/热重载）
+      return () => clearInterval(timer)
+    })
     // 启动时恢复用户在工作台里选过的助手模型
     settings.read().then(saved => setAssistantModel(saved.assistant)).catch(() => {})
     ctx.effect(() => ctx.webServer.register({

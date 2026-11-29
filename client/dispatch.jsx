@@ -102,6 +102,12 @@ function Row({ item, maitian, platforms, busy }) {
     ? t('{n} 个平台', { n: tasks.length })
     : item.status === 'published' ? t('已发布 · 未接入') : t('未分发')
   const link = tasks.find((x) => x.url)?.url
+  const tracking = maitian.tracking?.[item.id]
+  const alert = tracking?.reconcile?.alerts?.[0]
+  const drift = alert
+    ? t('对账：{name} 偏 {n} 分', { name: platforms.find((p) => p.id === alert.platform)?.name ?? alert.platform, n: alert.driftMinutes })
+    : null
+  const reviewDone = (tracking?.plan ?? []).filter((m) => m.state === 'done').length
   return (
     <li className={`md-dispatch-row ${tone}`}>
       <Thumb item={item} />
@@ -111,6 +117,8 @@ function Row({ item, maitian, platforms, busy }) {
           <i className={`md-dispatch-dot ${tone}`} />
           {label}
           {worst?.detail ? <em>{worst.detail}</em> : null}
+          {drift ? <em className="is-drift">{drift}</em> : null}
+          {tracking?.plan?.length ? <em>{t('复盘 {done}/3', { done: reviewDone })}</em> : null}
           {metric ? <em>{metric.views} {t('播放')} · {metric.likes} {t('赞')}</em> : null}
         </span>
         <Chips tasks={tasks} platforms={platforms} />
