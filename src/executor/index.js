@@ -1,12 +1,24 @@
 // 执行器入口：登录、自动填表。P0 只接 B站，只填不提交。
 import fs from 'node:fs'
 import path from 'node:path'
+import { execFile } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { createJob, findJob, readJobs, updateJob } from './queue.js'
 import { openBrowser } from './driver.js'
 import * as bilibili from './adapters/bilibili.js'
 import { readLedger, setTask } from './ledger.js'
 
 const ADAPTERS = { bilibili }
+const BRIDGE = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../tools/maitian-bridge.mjs')
+
+function runBridge(args, timeout = 120000) {
+  return new Promise((resolve, reject) => {
+    execFile(process.execPath, [BRIDGE, ...args], { timeout, maxBuffer: 10_000_000 }, (error, stdout) => {
+      if (error) reject(new Error(String(stdout || error.message).trim().split('\n').slice(-3).join(' ')))
+      else resolve(String(stdout || ''))
+    })
+  })
+}
 
 /** 打开平台让用户登录；窗口保持开着，登录态存在固定 profile。 */
 export async function openLogin(platform) {
@@ -29,8 +41,15 @@ export function startFill(itemId, platform = 'bilibili') {
   ;(async () => {
     try {
       updateJob(job.id, { step: 'opening', detail: '打开浏览器' })
-      const entry = readLedger()[itemId]
-      if (!entry?.dir) throw Object.assign(new Error('还没有发布包，先点「排进发布台」'), { code: 'no_package' })
+      let entry = readLedger()[itemId]
+      if (!entry?.dir) {
+        // 还没有发布包：就地生成，避免用户被卡在「先排进发布台」的死路。
+        updateJob(job.id, { step: 'packing', detail: '正在生成发布包', logLine: '没有发布包，先自动生成' })
+        await runBridge(['push', itemId, platform])
+        entry = readLedger()[itemId]
+        if (!entry?.dir) throw Object.assign(new Error('发布包生成后仍找不到，先点「排进发布台」'), { code: 'no_package' })
+        updateJob(job.id, { step: 'opening', detail: '打开浏览器', logLine: '发布包已生成' })
+      }
       const manifest = JSON.parse(fs.readFileSync(path.join(entry.dir, 'publish.json'), 'utf8'))
       const media = path.join(entry.dir, '成片.mp4')
       if (!fs.existsSync(media)) throw Object.assign(new Error('发布包里没有成片'), { code: 'no_media' })

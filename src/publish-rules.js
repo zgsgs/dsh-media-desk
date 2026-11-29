@@ -31,14 +31,15 @@ const tagsOf = (item) => (Array.isArray(item.tags) ? item.tags : []).filter(Bool
 /** 单条内容的体检：返回 {ok, platforms, covers, errors, warnings}。 */
 export function checkItem(item, platforms, covers, files) {
   const errors = []
+  const blocking = []
   const warnings = []
   const title = String(item?.title || '').trim()
   const body = String(item?.body || '').trim()
   const tags = tagsOf(item)
-  if (!title) errors.push('标题为空')
-  if (!body) errors.push('正文为空')
-  if (!files?.media) errors.push('成片文件不存在')
-  if (!files?.poster && !files?.media) errors.push('封面/海报不存在')
+  if (!title) { errors.push('标题为空'); blocking.push('标题为空') }
+  if (!body) { errors.push('正文为空'); blocking.push('正文为空') }
+  if (!files?.media) { errors.push('成片文件不存在'); blocking.push('成片文件不存在') }
+  if (!files?.poster && !files?.media) { errors.push('封面/海报不存在'); blocking.push('封面/海报不存在') }
   for (const id of platforms) {
     const rule = RULES[id]
     if (!rule) continue
@@ -50,8 +51,8 @@ export function checkItem(item, platforms, covers, files) {
     if (!tags.length && id !== 'youtube') warnings.push(`${name}：没有话题`)
     if (len(title) < 6) warnings.push(`${name}：标题偏短，容易被判低质`)
   }
-  for (const ratio of covers) if (!COVER_FILE[ratio]) errors.push(`缺少 ${ratio} 封面比例`)
-  return { ok: errors.length === 0, platforms: [...platforms], covers: [...covers], errors, warnings }
+  for (const ratio of covers) if (!COVER_FILE[ratio]) { errors.push(`缺少 ${ratio} 封面比例`); blocking.push(`缺少 ${ratio} 封面比例`) }
+  return { ok: errors.length === 0, blocking, platforms: [...platforms], covers: [...covers], errors, warnings }
 }
 
 export function defaultPlatforms(config = null) {

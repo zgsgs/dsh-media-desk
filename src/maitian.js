@@ -69,12 +69,14 @@ export function maitianDispatch(itemId, platformArg) {
     try {
       const checked = TAIL((await run(process.execPath, [BRIDGE, 'check', itemId], { timeout: 60000, maxBuffer: 10_000_000 })).stdout)
       job.check = checked
-      if (!checked.ok) {
+      if ((checked.blocking || []).length) {
         job.state = 'failed'
-        job.step = '素材没过体检，先补内容'
-        job.log.push(...(checked.errors || []).slice(0, 4))
+        job.step = '素材缺少必要文件，先补齐'
+        job.log.push(...checked.blocking.slice(0, 4))
         return
       }
+      const notes = [...(checked.errors || []), ...(checked.warnings || [])].slice(0, 4)
+      if (notes.length) job.log.push(...notes.map((x) => `注意：${x}`))
       const args = [BRIDGE, 'push', itemId]
       if (platform) args.push(platform)
       const pushed = TAIL((await run(process.execPath, args, { timeout: 120000 })).stdout)

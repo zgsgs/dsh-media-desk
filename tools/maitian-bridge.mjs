@@ -91,7 +91,7 @@ function push(itemId, platformArg) {
   const platforms = platformsOf()
   const covers = coverRatios(platforms)
   const checked = checkItem(item, platforms, covers, { media, poster })
-  if (!checked.ok) throw new Error(checked.errors.join('；'))
+  if (checked.blocking?.length) throw new Error(checked.blocking.join('；'))
 
   const episodeId = `${new Date().toISOString().slice(0, 10)}-${slug(item.title)}`
   const dir = path.join(ROOT, episodeId)
@@ -113,7 +113,7 @@ function push(itemId, platformArg) {
   const desk = loadDesk()
   itemOf(itemId, desk).dispatch = { episodeId, platforms: tasks }
   saveDesk(desk)
-  return { dir, episodeId, platform: platformArg || 'bilibili', platformName: platformName(platformArg || 'bilibili'), platforms, warnings: [...checked.warnings, ...coverWarnings] }
+  return { dir, episodeId, platform: platformArg || 'bilibili', platformName: platformName(platformArg || 'bilibili'), platforms, warnings: [...checked.errors, ...checked.warnings, ...coverWarnings] }
 }
 
 function mark(itemId, platform, url) {

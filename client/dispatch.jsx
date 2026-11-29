@@ -53,18 +53,27 @@ function Chips({ tasks, platforms }) {
 }
 
 function Pick({ item, platforms, tasks, busy }) {
-  // 只列还没排过的平台：一条素材可以分几次排，不必重跑已经填过的。
-  const pending = platforms.filter((p) => p.manual && !tasks.some((x) => x.platform === p.id))
-  const [platform, setPlatform] = React.useState(pending[0]?.id ?? '')
+  // 四个手动平台始终可见；已经排过的置灰标「已排」，不再从列表里消失。
+  const manual = platforms.filter((p) => p.manual)
+  const taken = new Set(tasks.map((x) => x.platform))
+  const available = manual.filter((p) => !taken.has(p.id))
+  const [platform, setPlatform] = React.useState(available[0]?.id ?? '')
   const usable = item.kind === 'video' && item.media?.src
-  if (!usable || !pending.length) return null
-  const value = pending.some((p) => p.id === platform) ? platform : pending[0].id
+  if (!usable || !manual.length) return null
+  const allDone = available.length === 0
+  if (allDone) return null
+  const value = available.some((p) => p.id === platform) ? platform : available[0]?.id ?? ''
   return (
     <span className="md-dispatch-pick">
-      <select className="md-dispatch-select" value={value} onChange={(e) => setPlatform(e.target.value)} disabled={busy} aria-label={t('平台')}>
-        {pending.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      <select className="md-dispatch-select" value={value} onChange={(e) => setPlatform(e.target.value)} disabled={busy || allDone} aria-label={t('平台')}>
+        {allDone ? <option value="">{t('全部平台已排')}</option> : null}
+        {manual.map((p) => (
+          <option key={p.id} value={p.id} disabled={taken.has(p.id)}>
+            {taken.has(p.id) ? t('{name}（已排）', { name: p.name }) : p.name}
+          </option>
+        ))}
       </select>
-      <button type="button" className="md-btn is-small is-primary" disabled={busy} onClick={() => dispatchToMaitian(item.id, value)}>
+      <button type="button" className="md-btn is-small is-primary" disabled={busy || allDone} onClick={() => value && dispatchToMaitian(item.id, value)}>
         {t('排进发布台')}
       </button>
     </span>
@@ -82,10 +91,13 @@ function Check({ item, busy }) {
   }
   const usable = item.kind === 'video' && item.media?.src
   if (!usable) return null
+  const blocking = (result?.blocking || []).length
   const badge = result
     ? result.ok
       ? <i className="md-dispatch-check is-ok" title={result.warnings.join('\n')}>{t('{n} 平台 · 通过', { n: (result.platforms || []).length })}</i>
-      : <i className="md-dispatch-check is-bad" title={result.errors.join('\n')}>{t('{n} 处待补', { n: (result.errors || []).length })}</i>
+      : <i className={`md-dispatch-check ${blocking ? 'is-bad' : 'is-warn'}`} title={result.errors.join('\n')}>
+          {blocking ? t('{n} 处待补', { n: blocking }) : t('{n} 处超限', { n: (result.errors || []).length })}
+        </i>
     : <i className="md-dispatch-check is-idle">{t('未体检')}</i>
   return (
     <span className="md-dispatch-checkwrap">
