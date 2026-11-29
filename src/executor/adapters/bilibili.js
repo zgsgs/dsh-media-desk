@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'url'
-import { pick, shot } from '../driver.js'
+import { focusPage, pick, shot } from '../driver.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const RULES = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'selectors', 'bilibili.json'), 'utf8'))
@@ -30,9 +30,9 @@ async function waitUpload(page, onStep) {
   return false
 }
 
-/** 打开投稿页，登录后停留，供用户扫码。 */
+/** 打开投稿页，登录后停留，供用户扫码。复用同站点页面，不额外留空白标签。 */
 export async function openLogin(ctx) {
-  const page = await ctx.newPage()
+  const page = await focusPage(ctx, 'bilibili.com')
   await page.goto(meta.loginUrl, { waitUntil: 'domcontentloaded', timeout: 60000 })
   await page.waitForTimeout(1200)
   return { page, url: page.url() }
@@ -43,7 +43,8 @@ export async function openLogin(ctx) {
  * 返回 { ok, screenshot, url, warnings }；失败抛带 code 的错误。
  */
 export async function fill(ctx, pkg, { screenshotPath, onStep } = {}) {
-  const page = await ctx.newPage()
+  // 复用 B站页面；没有才新开。成功后页面必须留着，用户要在这里核对并点发布。
+  const page = await focusPage(ctx, 'bilibili.com')
   try {
     onStep?.('打开 B 站投稿页')
     await page.goto(meta.loginUrl, { waitUntil: 'domcontentloaded', timeout: 60000 })
@@ -83,7 +84,9 @@ export async function fill(ctx, pkg, { screenshotPath, onStep } = {}) {
     await shot(page, screenshotPath)
     if (!uploaded) warnings.push('没看到「上传完成」，视频可能还在传，请看一眼截图')
     return { ok: true, screenshot: screenshotPath, url: page.url(), warnings, title: pkg.title }
-  } finally {
-    await page.close().catch(() => {})
+  } catch (error) {
+    // 失败也把页面留着：登录墙要让用户直接扫码，选择器缺失要让人看现场。
+    await shot(page, screenshotPath).catch(() => {})
+    throw error
   }
 }

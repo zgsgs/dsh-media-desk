@@ -31,15 +31,23 @@ export async function openBrowser(platform, { headless = false } = {}) {
   if (!executablePath) throw Object.assign(new Error('没找到 Chrome，可设置 CHROME_PATH 指过去'), { code: 'no_chrome' })
   const dir = profileDir(platform)
   fs.mkdirSync(dir, { recursive: true })
-  const ctx = await chromium.launchPersistentContext(dir, {
-    executablePath,
-    headless,
-    viewport: { width: 1440, height: 900 },
-    args: ['--no-first-run', '--no-default-browser-check', '--disable-blink-features=AutomationControlled'],
-    // macOS 上 Playwright 默认塞的 --no-sandbox 会让 Chrome 顶部弹「不受支持的标记」，
-    // 这里去掉；Linux 容器里仍保留，避免起不来。
-    ignoreDefaultArgs: process.platform === 'darwin' ? ['--no-sandbox'] : [],
-  })
+  let ctx
+  try {
+    ctx = await chromium.launchPersistentContext(dir, {
+      executablePath,
+      headless,
+      viewport: { width: 1440, height: 900 },
+      args: ['--no-first-run', '--no-default-browser-check', '--disable-blink-features=AutomationControlled'],
+      // macOS 上 Playwright 默认塞的 --no-sandbox 会让 Chrome 顶部弹「不受支持的标记」，
+      // 这里去掉；Linux 容器里仍保留，避免起不来。
+      ignoreDefaultArgs: process.platform === 'darwin' ? ['--no-sandbox'] : [],
+    })
+  } catch (error) {
+    if (/ProcessSingleton|SingletonLock/.test(String(error.message || error))) {
+      throw Object.assign(new Error('B站浏览器窗口还开着，先关掉那个 Chrome 窗口，再点一次'), { code: 'profile_locked' })
+    }
+    throw error
+  }
   contexts.set(platform, ctx)
   ctx.on('close', () => contexts.delete(platform))
   return ctx
@@ -59,6 +67,23 @@ export async function shot(page, target) {
   fs.mkdirSync(path.dirname(target), { recursive: true })
   await page.screenshot({ path: target, fullPage: true }).catch(() => {})
   return target
+}
+
+/** 找同站点的页面；没有就新开一页。找到的页面不会被关闭，留给用户确认。 */
+export function pageFor(ctx, host) {
+  return ctx.pages().find((page) => {
+    try { return host ? new URL(page.url()).hostname.includes(host) : page.url() !== 'about:blank' } catch { return false }
+  }) ?? null
+}
+
+/** 取同站点页面并置前；顺手关掉多余的 about:blank，避免窗口停在空白页。 */
+export async function focusPage(ctx, host) {
+  const page = pageFor(ctx, host) ?? await ctx.newPage()
+  for (const other of ctx.pages()) {
+    if (other !== page && other.url() === 'about:blank') await other.close().catch(() => {})
+  }
+  await page.bringToFront().catch(() => {})
+  return page
 }
 
 /** 页面上一组候选选择器，取第一个可见的。页面改版只改 JSON 里的候选。 */
