@@ -24,7 +24,31 @@ const slug = (s) => String(s).replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-|-$/g,
 
 const loadDesk = () => JSON.parse(fs.readFileSync(DESK, 'utf8'))
 const saveDesk = (s) => fs.writeFileSync(DESK, JSON.stringify(s, null, 2) + '\n')
-const loadLedger = () => { try { return JSON.parse(fs.readFileSync(LEDGER, 'utf8')) } catch { return {} } }
+// 首次运行把 state 里旧的分发快照搬进账本，避免升级后历史作品全变「未分发」。
+function seedFromState() {
+  const ledger = {}
+  try {
+    const desk = loadDesk()
+    for (const it of desk.items || []) {
+      const d = it.dispatch
+      if (!d?.platforms || !d.episodeId) continue
+      ledger[it.id] = {
+        episodeId: d.episodeId,
+        dir: null,
+        schedule: it.scheduledAt || null,
+        platform: Object.keys(d.platforms)[0] || 'bilibili',
+        platforms: Object.fromEntries(Object.entries(d.platforms).map(([p, t]) => [p, { state: t.state || 'awaiting_user', detail: t.detail || '', url: t.url || '', publishedAt: t.state === 'published' ? (it.publishedAt || null) : null }])),
+        metrics: [],
+      }
+    }
+  } catch {}
+  return ledger
+}
+const loadLedger = () => {
+  let stored = {}
+  try { stored = JSON.parse(fs.readFileSync(LEDGER, 'utf8')) } catch {}
+  return { ...seedFromState(), ...stored }
+}
 const saveLedger = (l) => { fs.mkdirSync(path.dirname(LEDGER), { recursive: true }); fs.writeFileSync(LEDGER, JSON.stringify(l, null, 2) + '\n') }
 
 function resolveAsset(p) {
