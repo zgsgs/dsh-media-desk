@@ -89,9 +89,13 @@ export async function focusPage(ctx, host) {
 /** 页面上一组候选选择器，取第一个可见的。页面改版只改 JSON 里的候选。 */
 export async function pick(page, candidates) {
   for (const selector of candidates || []) {
-    const locator = page.locator(selector).first()
+    // 同一选择器可能命中隐藏模板和真实控件，必须逐个找到第一个可见的。
+    const locator = page.locator(selector)
     const count = await locator.count().catch(() => 0)
-    if (count && await locator.isVisible().catch(() => false)) return locator
+    for (let i = 0; i < count; i++) {
+      const one = locator.nth(i)
+      if (await one.isVisible().catch(() => false)) return one
+    }
   }
   return null
 }

@@ -11,11 +11,16 @@ const err = (code, message) => Object.assign(new Error(message), { code })
 
 export const meta = { id: 'bilibili', name: 'B站', loginUrl: RULES.uploadUrl, uploadUrl: RULES.uploadUrl }
 
-function isLoginWall(page) {
+async function isLoginWall(page) {
   try {
     const url = new URL(page.url())
-    return RULES.loginHosts.some((host) => url.hostname.includes(host))
-  } catch { return false }
+    if (RULES.loginHosts.some((host) => url.hostname.includes(host))) return true
+  } catch {}
+  // 有时 URL 还停在投稿页，内容却是登录框：再按可见的登录控件兜底。
+  for (const selector of RULES.loginWall || []) {
+    if (await page.locator(selector).first().isVisible().catch(() => false)) return true
+  }
+  return false
 }
 
 async function waitUpload(page, onStep) {
@@ -48,16 +53,26 @@ export async function fill(ctx, pkg, { screenshotPath, onStep } = {}) {
   try {
     onStep?.('打开 B 站投稿页')
     await page.goto(meta.loginUrl, { waitUntil: 'domcontentloaded', timeout: 60000 })
-    await page.waitForTimeout(1800)
-    if (isLoginWall(page)) {
+    // 上传组件是异步挂载的；太早点上传，input 还没绑定 onChange，文件会被静默丢掉。
+    await page.waitForSelector('input[type=file]', { state: 'attached', timeout: 15000 }).catch(() => {})
+    await page.waitForTimeout(4000)
+    if (await isLoginWall(page)) {
       await shot(page, screenshotPath)
       throw err('not_logged_in', 'B站还没登录：先点「打开 B站」扫码，再回来自动填表')
     }
 
     onStep?.('选择成片')
-    const fileInput = await pick(page, RULES.fileInput)
-    if (!fileInput) throw err('selector_missing', '找不到上传入口，B站投稿页可能改版了（已截图）')
-    await fileInput.setInputFiles(pkg.media)
+    // B站真正的上传 input 是隐藏的，可见的那个反而不会触发上传，所以不能按「可见」挑。
+    const inputs = page.locator('input[type=file]')
+    let chosen = null
+    for (let i = 0; i < await inputs.count().catch(() => 0); i++) {
+      const accept = await inputs.nth(i).getAttribute('accept').catch(() => null)
+      if (!accept || !/mp4|video|mov/i.test(accept)) continue
+      chosen = inputs.nth(i)
+      break
+    }
+    if (!chosen) throw err('selector_missing', '找不到视频上传入口，B站投稿页可能改版了（已截图）')
+    await chosen.setInputFiles(pkg.media)
 
     const uploaded = await waitUpload(page, onStep)
     onStep?.('填写标题、简介、话题')
@@ -78,6 +93,7 @@ export async function fill(ctx, pkg, { screenshotPath, onStep } = {}) {
       for (const tag of (pkg.tags || []).slice(0, 12)) {
         await tagBox.fill(tag).catch(() => {})
         await tagBox.press('Enter').catch(() => {})
+        await page.waitForTimeout(600)
       }
     } else warnings.push('没找到话题输入框，请人工补话题')
 

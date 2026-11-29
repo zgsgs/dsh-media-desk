@@ -1,27 +1,33 @@
 {
   "platform": "bilibili",
   "uploadUrl": "https://member.bilibili.com/platform/upload/video/frame",
-  "loginHosts": ["passport.bilibili.com"],
+  "loginHosts": [
+    "passport.bilibili.com"
+  ],
   "fileInput": [
-    "input[type=file][accept*=video]",
-    "input[type=file][accept*=mp4]",
-    "input[type=file]"
+    "input[type=file][accept*='.mp4']",
+    "input[type=file][accept*='video']"
   ],
   "title": [
+    "input[type=text][maxlength='80']",
     "input[placeholder*='标题']",
-    "input[placeholder*='title']",
     "input[class*=title]"
   ],
   "desc": [
-    "div[contenteditable=true][data-placeholder*='简介']",
-    "div[contenteditable=true]",
+    "div.ql-editor",
+    "div[contenteditable=true][data-placeholder*='视频']",
     "textarea[placeholder*='简介']"
   ],
   "tags": [
+    "input.input-val[placeholder*='标签']",
     "input[placeholder*='标签']",
-    "input[placeholder*='话题']",
-    "input[placeholder*='tag']"
+    "input[placeholder*='话题']"
   ],
-  "uploadDone": ["text=上传完成", "text=上传成功"],
-  "loginWall": ["text=登录", "text=扫码登录"]
+  "uploadDone": [
+    "text=\"上传完成\""
+  ],
+  "loginWall": [
+    "input[placeholder*='请输入账号']",
+    "text=扫码登录"
+  ]
 }

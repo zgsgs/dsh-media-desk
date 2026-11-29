@@ -124,7 +124,6 @@ function Row({ item, maitian, platforms, busy }) {
   const reviewDone = (tracking?.plan ?? []).filter((m) => m.state === 'done').length
   const awaiting = tasks.find((x) => x.state === 'awaiting_user' || x.state === 'awaiting_confirm')
   const bil = tasks.find((x) => x.platform === 'bilibili')
-  const needsLogin = bil && /登录/.test(bil.detail || '')
   return (
     <li className={`md-dispatch-row ${tone}`}>
       <Thumb item={item} />
@@ -145,7 +144,7 @@ function Row({ item, maitian, platforms, busy }) {
         <Check item={item} busy={busy} />
         <Pick item={item} platforms={platforms} tasks={tasks} busy={busy} />
         {bil && ['awaiting_user', 'failed'].includes(bil.state) ? <button type="button" className="md-btn is-small" disabled={busy} onClick={() => autoFillMaitian(item.id, 'bilibili')}>{t('自动填表')}</button> : null}
-        {needsLogin ? <button type="button" className="md-btn is-small" onClick={() => openPlatformLogin('bilibili')}>{t('打开B站')}</button> : null}
+        {bil ? <button type="button" className="md-btn is-small" onClick={() => openPlatformLogin('bilibili')}>{t('打开B站')}</button> : null}
         {awaiting ? <button type="button" className="md-btn is-small" disabled={busy} onClick={() => markMaitian(item.id, awaiting.platform)}>{t('标记已发')}</button> : null}
         {tasks.length ? <button type="button" className="md-btn is-small" disabled={busy} onClick={() => pullMaitian(item.id)}>{t('同步')}</button> : null}
       </div>
