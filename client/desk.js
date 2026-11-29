@@ -9,7 +9,7 @@ let snapshot = {
   state: null, model: null, modelOk: null, modelError: null, canUndo: false, error: null,
   view: 'home', mode: 'scatter', focusId: null, sheetOrigin: null, dockOpen: true, studioDock: false, chatQuote: null, query: '', kindFilter: 'all', related: null,
   live: {}, settings: null, settingsOpen: false, modelPickOpen: false, thinking: false, toast: null, capture: null, dialog: null,
-  maitian: { ok: null, map: {} }, dispatchJob: null,
+  maitian: { ok: null, map: {} }, platforms: { ok: null, list: [], batches: [], auto: [], manual: [] }, dispatchJob: null,
 }
 const listeners = new Set()
 
@@ -368,10 +368,21 @@ export async function loadMaitian() {
   }
 }
 
-/** 排进麦田：生成工程目录并驱动填表，进度用轮询回填。 */
-export async function dispatchToMaitian(id) {
+/** 平台清单来自麦田配置；读不到时保留上一次，界面不写死平台。 */
+export async function loadPlatforms() {
   try {
-    const job = await request('maitian/dispatch', { id })
+    const data = await request('maitian/platforms')
+    if (Array.isArray(data?.list) && data.list.length) setDesk({ platforms: data })
+    return data
+  } catch {
+    return null
+  }
+}
+
+/** 排进麦田：生成工程目录并驱动填表，进度用轮询回填。 */
+export async function dispatchToMaitian(id, platform) {
+  try {
+    const job = await request('maitian/dispatch', { id, platform })
     setDesk({ dispatchJob: job })
     toast(t('已排进麦田，正在填写投稿页…'))
     const timer = setInterval(async () => {

@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { listPlatforms, defaultPlatform } from './platforms.js'
 
 const run = promisify(execFile)
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -23,6 +24,7 @@ const TAIL = (stdout) => {
 }
 
 let cache = { at: 0, data: null }
+let platformCache = { at: 0, data: null }
 const JOBS = new Map()
 
 /** 所有已分发素材的执行状态（读麦田 hub.db，只读）。 */
@@ -37,22 +39,39 @@ export async function maitianStatus() {
   return cache.data
 }
 
+/** 麦田配置里的平台清单：谁要人点、哪些自动发。读不到时退回内置默认。 */
+export async function maitianPlatforms() {
+  if (platformCache.data && Date.now() - platformCache.at < 30000) return platformCache.data
+  try {
+    const { stdout } = await run(process.execPath, [BRIDGE, 'platforms'], { cwd: maitianDir(), timeout: 20000 })
+    platformCache = { at: Date.now(), data: { ok: true, ...TAIL(stdout) } }
+  } catch (error) {
+    const fallback = listPlatforms(null)
+    platformCache = { at: Date.now(), data: { ok: false, ...fallback, error: String(error.message || error).split('\n')[0] } }
+  }
+  return platformCache.data
+}
+
 export function maitianJob(id) {
   return JOBS.get(id) ?? null
 }
 
-/** 排进麦田：生成工程目录 → 驱动 B站 填表（人到「待你点发布」这一步）。 */
-export function maitianDispatch(itemId) {
+/** 排进麦田：生成工程目录 → 驱动指定平台填表（人到「待你点发布」这一步）。 */
+export function maitianDispatch(itemId, platformArg) {
+  const platform = String(platformArg || '')
   const id = `mj_${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`
-  const job = { id, itemId, state: 'running', step: '生成工程目录', log: [], startedAt: new Date().toISOString() }
+  const job = { id, itemId, platform: platform || defaultPlatform(listPlatforms(null).list), state: 'running', step: '生成工程目录', log: [], startedAt: new Date().toISOString() }
   JOBS.set(id, job)
   ;(async () => {
     try {
-      const pushed = TAIL((await run(process.execPath, [BRIDGE, 'push', itemId], { cwd: maitianDir(), timeout: 180000 })).stdout)
+      const args = [BRIDGE, 'push', itemId]
+      if (platform) args.push(platform)
+      const pushed = TAIL((await run(process.execPath, args, { cwd: maitianDir(), timeout: 180000 })).stdout)
       job.dir = pushed.dir
+      job.platform = pushed.platform || job.platform
       job.step = '打开投稿页并填写'
       job.log.push(`工程目录：${pushed.dir}`)
-      const { stdout } = await run(process.execPath, [join(maitianDir(), 'src/hub.mjs'), 'run', pushed.dir, '--only', 'bilibili'], { cwd: maitianDir(), timeout: 600000, maxBuffer: 20_000_000 })
+      const { stdout } = await run(process.execPath, [join(maitianDir(), 'src/hub.mjs'), 'run', pushed.dir, '--only', job.platform], { cwd: maitianDir(), timeout: 600000, maxBuffer: 20_000_000 })
       job.log.push(...String(stdout).split('\n').filter((line) => line.includes('[飞书]')))
       job.state = 'done'
       job.step = '已到「待你点发布」'

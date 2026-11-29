@@ -893,3 +893,13 @@ button.md-receipt:hover { transform: translateX(2px); }
 .md-root .md-dispatch-dot.is-idle { background: var(--ink4); }
 .md-root .md-dispatch-acts { display: flex; gap: 6px; }
 .md-root .md-dispatch-acts a { text-decoration: none; color: inherit; }
+
+.md-root .md-plat-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.md-root .md-plat { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-style: normal; line-height: 18px; background: var(--hover); color: var(--ink3); }
+.md-root .md-plat.is-awaiting { color: #8a5a00; background: color-mix(in srgb, #d39a2c 16%, transparent); }
+.md-root .md-plat.is-running { color: #2c56ad; background: color-mix(in srgb, #4176e6 14%, transparent); }
+.md-root .md-plat.is-failed { color: #b4271f; background: color-mix(in srgb, #d13c35 14%, transparent); }
+.md-root .md-plat.is-live { color: #1f7a50; background: color-mix(in srgb, #2fa36c 14%, transparent); }
+.md-root .md-plat em { font-style: normal; font-size: 10px; opacity: .65; }
+.md-root .md-dispatch-pick { display: flex; align-items: center; gap: 6px; }
+.md-root .md-dispatch-pick select { height: 26px; max-width: 92px; padding: 0 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink2); font-size: 12px; }

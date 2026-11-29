@@ -1,6 +1,7 @@
-// 分发：机器填表，最后一下由你点。左侧是队列，右侧是这一期的执行痕迹。
+// 分发：机器填表，最后一下由你点。队列按素材分组，条内按平台显示状态。
+// 平台清单来自麦田配置（batches / manual / auto），这里不写死任何一个平台。
 import React from 'react'
-import { dispatchToMaitian, loadMaitian, openItem, pullMaitian, useDesk } from './desk.js'
+import { dispatchToMaitian, loadMaitian, loadPlatforms, openItem, pullMaitian, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
 import { displayItem, posterOf } from './util.js'
 
@@ -13,11 +14,17 @@ const STATE = {
   published: ['已发布', 'is-live'],
 }
 
-function rowOf(map, id) {
-  const row = map?.[id]
-  const task = row?.tasks?.find((x) => x.platform === 'bilibili')
-  const metric = (row?.metrics ?? []).slice(-1)[0]
-  return { row, task, metric }
+// 一条素材可能有多个平台任务：行状态取最需要人管的那一个。
+const RANK = { failed: 6, not_logged_in: 5, awaiting_user: 4, filled: 3, running: 2, published: 1 }
+
+function tasksOf(map, id) {
+  return map?.[id]?.tasks ?? []
+}
+
+function toneOf(tasks) {
+  if (!tasks.length) return 'is-idle'
+  const worst = tasks.slice().sort((a, b) => (RANK[b.state] ?? 0) - (RANK[a.state] ?? 0))[0]
+  return (STATE[worst.state] ?? ['', ''])[1] || 'is-idle'
 }
 
 function Thumb({ item }) {
@@ -25,10 +32,52 @@ function Thumb({ item }) {
   return poster ? <img className="md-dispatch-thumb" src={poster} alt="" draggable={false} /> : <span className="md-dispatch-thumb is-empty" />
 }
 
-function Row({ item, maitian, busy }) {
-  const { task, metric } = rowOf(maitian.map, item.id)
-  const [label, tone] = task ? STATE[task.state] ?? [task.state, ''] : [item.status === 'published' ? '已发布 · 未接入' : '未分发', 'is-idle']
-  const can = item.kind === 'video' && item.status === 'ready' && !task
+function Chips({ tasks, platforms }) {
+  if (!tasks.length) return <span className="md-plat-row"><i className="md-plat is-idle">{t('未分发')}</i></span>
+  return (
+    <span className="md-plat-row">
+      {tasks.map((task) => {
+        const meta = platforms.find((p) => p.id === task.platform)
+        const [, tone] = STATE[task.state] ?? [task.state, '']
+        return (
+          <i key={task.platform} className={`md-plat ${tone}`} title={task.detail || ''}>
+            {meta?.name ?? task.platform}
+            {meta && !meta.manual ? <em>{t('自动')}</em> : null}
+          </i>
+        )
+      })}
+    </span>
+  )
+}
+
+function Pick({ item, platforms, tasks, busy }) {
+  // 只列还没排过的平台：一条素材可以分几次排，不必重跑已经填过的。
+  const pending = platforms.filter((p) => p.manual && !tasks.some((x) => x.platform === p.id))
+  const [platform, setPlatform] = React.useState(pending[0]?.id ?? '')
+  const usable = item.kind === 'video' && item.media?.src
+  if (!usable || !pending.length) return null
+  const value = pending.some((p) => p.id === platform) ? platform : pending[0].id
+  return (
+    <span className="md-dispatch-pick">
+      <select className="md-dispatch-select" value={value} onChange={(e) => setPlatform(e.target.value)} disabled={busy} aria-label={t('平台')}>
+        {pending.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+      <button type="button" className="md-btn is-small is-primary" disabled={busy} onClick={() => dispatchToMaitian(item.id, value)}>
+        {t('排进麦田')}
+      </button>
+    </span>
+  )
+}
+
+function Row({ item, maitian, platforms, busy }) {
+  const tasks = tasksOf(maitian.map, item.id)
+  const metric = (maitian.map?.[item.id]?.metrics ?? []).slice(-1)[0]
+  const tone = toneOf(tasks)
+  const worst = tasks.slice().sort((a, b) => (RANK[b.state] ?? 0) - (RANK[a.state] ?? 0))[0]
+  const label = tasks.length
+    ? t('{n} 个平台', { n: tasks.length })
+    : item.status === 'published' ? t('已发布 · 未接入') : t('未分发')
+  const link = tasks.find((x) => x.url)?.url
   return (
     <li className={`md-dispatch-row ${tone}`}>
       <Thumb item={item} />
@@ -37,15 +86,15 @@ function Row({ item, maitian, busy }) {
         <span>
           <i className={`md-dispatch-dot ${tone}`} />
           {label}
-          {task?.detail ? <em>{task.detail}</em> : null}
-          {metric ? <em>{metric.views} 播放 · {metric.likes} 赞</em> : null}
+          {worst?.detail ? <em>{worst.detail}</em> : null}
+          {metric ? <em>{metric.views} {t('播放')} · {metric.likes} {t('赞')}</em> : null}
         </span>
+        <Chips tasks={tasks} platforms={platforms} />
       </button>
       <div className="md-dispatch-acts">
-        {task?.url ? <a className="md-btn is-small" href={task.url} target="_blank" rel="noreferrer">看作品</a> : null}
-        {!task && can ? <button type="button" className="md-btn is-small is-primary" disabled={busy} onClick={() => dispatchToMaitian(item.id)}>排进麦田</button> : null}
-        {task && task.state !== 'published' ? <button type="button" className="md-btn is-small" disabled={busy} onClick={() => pullMaitian(item.id)}>同步</button> : null}
-        {task?.state === 'published' ? <button type="button" className="md-btn is-small" onClick={() => pullMaitian(item.id)}>回采数据</button> : null}
+        {link ? <a className="md-btn is-small" href={link} target="_blank" rel="noreferrer">{t('看作品')}</a> : null}
+        <Pick item={item} platforms={platforms} tasks={tasks} busy={busy} />
+        {tasks.length ? <button type="button" className="md-btn is-small" disabled={busy} onClick={() => pullMaitian(item.id)}>{t('同步')}</button> : null}
       </div>
     </li>
   )
@@ -55,6 +104,7 @@ export function DispatchView() {
   useLang()
   const items = useDesk(s => s.state.items)
   const maitian = useDesk(s => s.maitian)
+  const platforms = useDesk(s => s.platforms.list)
   const job = useDesk(s => s.dispatchJob)
   const busy = job?.state === 'running'
   const map = maitian?.map ?? {}
@@ -66,20 +116,22 @@ export function DispatchView() {
       .sort((a, b) => Number(Boolean(map[b.id])) - Number(Boolean(map[a.id])))
   }, [items, map])
 
+  // 一条素材要所有平台都发完才算「已发布」；还有平台在等，就仍在途。
+  const allLive = (item) => (map[item.id]?.tasks ?? []).every((x) => x.state === 'published')
   const queue = rows.filter((item) => !map[item.id] && item.status === 'ready')
-  const live = rows.filter((item) => map[item.id] && map[item.id].tasks?.[0]?.state !== 'published')
-  const done = rows.filter((item) => (map[item.id] ? map[item.id].tasks?.[0]?.state === 'published' : item.status === 'published'))
+  const live = rows.filter((item) => map[item.id] && !allLive(item))
+  const done = rows.filter((item) => (map[item.id] ? allLive(item) : item.status === 'published'))
 
   return (
     <div className="md-page md-dispatch">
       <header className="md-dispatch-head">
         <div>
-          <h1>分发</h1>
+          <h1>{t('分发')}</h1>
           <p>{t('机器只填表，最后一下由你点。')}</p>
         </div>
         <div className="md-dispatch-tools">
           {maitian?.ok === false ? <span className="md-dispatch-warn">{t('连不上麦田：{error}', { error: maitian.error || '' })}</span> : null}
-          <button type="button" className="md-btn is-small" onClick={() => loadMaitian()}>{t('刷新')}</button>
+          <button type="button" className="md-btn is-small" onClick={() => { loadMaitian(); loadPlatforms() }}>{t('刷新')}</button>
         </div>
       </header>
 
@@ -87,24 +139,24 @@ export function DispatchView() {
         <div className={`md-dispatch-job ${job.state}`}>
           <i className="md-dispatch-dot is-running" />
           <b>{job.itemId === rows[0]?.id ? rows[0]?.title ?? '' : ''}</b>
-          <span>{job.step}</span>
+          <span>{job.platform ? t('{name} · {step}', { name: platforms.find((p) => p.id === job.platform)?.name ?? job.platform, step: job.step }) : job.step}</span>
           {job.log?.length ? <small>{job.log[job.log.length - 1]}</small> : null}
         </div>
       ) : null}
 
       <section className="md-dispatch-sec">
         <h2>{t('待分发')} <span>{queue.length}</span></h2>
-        {queue.length ? <ul className="md-dispatch-list">{queue.map((item) => <Row key={item.id} item={item} maitian={maitian} busy={busy} />)}</ul> : <p className="md-muted">{t('没有待分发的成稿。先把视频做成稿、排上期，再回到这里。')}</p>}
+        {queue.length ? <ul className="md-dispatch-list">{queue.map((item) => <Row key={item.id} item={item} maitian={maitian} platforms={platforms} busy={busy} />)}</ul> : <p className="md-muted">{t('没有待分发的成稿。先把视频做成稿、排上期，再回到这里。')}</p>}
       </section>
 
       <section className="md-dispatch-sec">
         <h2>{t('在途')} <span>{live.length}</span></h2>
-        {live.length ? <ul className="md-dispatch-list">{live.map((item) => <Row key={item.id} item={item} maitian={maitian} busy={busy} />)}</ul> : <p className="md-muted">{t('没有在途的。')}</p>}
+        {live.length ? <ul className="md-dispatch-list">{live.map((item) => <Row key={item.id} item={item} maitian={maitian} platforms={platforms} busy={busy} />)}</ul> : <p className="md-muted">{t('没有在途的。')}</p>}
       </section>
 
       <section className="md-dispatch-sec">
         <h2>{t('已发布')} <span>{done.length}</span></h2>
-        {done.length ? <ul className="md-dispatch-list">{done.map((item) => <Row key={item.id} item={item} maitian={maitian} busy={busy} />)}</ul> : <p className="md-muted">{t('还没有已发布的作品。')}</p>}
+        {done.length ? <ul className="md-dispatch-list">{done.map((item) => <Row key={item.id} item={item} maitian={maitian} platforms={platforms} busy={busy} />)}</ul> : <p className="md-muted">{t('还没有已发布的作品。')}</p>}
       </section>
     </div>
   )

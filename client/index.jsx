@@ -3,7 +3,7 @@ import React from 'react'
 import { HomeView } from './canvas.jsx'
 import { ChatDock } from './chat.jsx'
 import { ContentView } from './content.jsx'
-import { captureFiles, captureUrl, dispatchOps, loadDesk, loadMaitian, setDesk, undo, useDesk } from './desk.js'
+import { captureFiles, captureUrl, dispatchOps, loadDesk, loadMaitian, loadPlatforms, setDesk, undo, useDesk } from './desk.js'
 import { DispatchView } from './dispatch.jsx'
 import { InsightsView } from './insights.jsx'
 import { StyleView } from './style.jsx'
@@ -140,6 +140,7 @@ export function Desk() {
   // 麦田的分发状态只读轮询：刚点完发布、刚回采，日历上的圆点要跟得上
   React.useEffect(() => {
     loadMaitian()
+    loadPlatforms()
     const timer = setInterval(() => { loadMaitian() }, 20000)
     return () => clearInterval(timer)
   }, [])
