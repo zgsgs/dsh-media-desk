@@ -1,7 +1,7 @@
 // 分发：机器填表，最后一下由你点。队列按素材分组，条内按平台显示状态。
 // 平台清单来自麦田配置（batches / manual / auto），这里不写死任何一个平台。
 import React from 'react'
-import { checkMaitian, dispatchToMaitian, loadMaitian, loadPlatforms, openItem, pullMaitian, useDesk } from './desk.js'
+import { checkMaitian, dispatchToMaitian, loadMaitian, loadPlatforms, markMaitian, openItem, pullMaitian, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
 import { displayItem, posterOf } from './util.js'
 
@@ -63,7 +63,7 @@ function Pick({ item, platforms, tasks, busy }) {
         {pending.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
       <button type="button" className="md-btn is-small is-primary" disabled={busy} onClick={() => dispatchToMaitian(item.id, value)}>
-        {t('排进麦田')}
+        {t('排进发布台')}
       </button>
     </span>
   )
@@ -108,6 +108,7 @@ function Row({ item, maitian, platforms, busy }) {
     ? t('对账：{name} 偏 {n} 分', { name: platforms.find((p) => p.id === alert.platform)?.name ?? alert.platform, n: alert.driftMinutes })
     : null
   const reviewDone = (tracking?.plan ?? []).filter((m) => m.state === 'done').length
+  const awaiting = tasks.find((x) => x.state === 'awaiting_user')
   return (
     <li className={`md-dispatch-row ${tone}`}>
       <Thumb item={item} />
@@ -127,6 +128,7 @@ function Row({ item, maitian, platforms, busy }) {
         {link ? <a className="md-btn is-small" href={link} target="_blank" rel="noreferrer">{t('看作品')}</a> : null}
         <Check item={item} busy={busy} />
         <Pick item={item} platforms={platforms} tasks={tasks} busy={busy} />
+        {awaiting ? <button type="button" className="md-btn is-small" disabled={busy} onClick={() => markMaitian(item.id, awaiting.platform)}>{t('标记已发')}</button> : null}
         {tasks.length ? <button type="button" className="md-btn is-small" disabled={busy} onClick={() => pullMaitian(item.id)}>{t('同步')}</button> : null}
       </div>
     </li>
@@ -160,10 +162,10 @@ export function DispatchView() {
       <header className="md-dispatch-head">
         <div>
           <h1>{t('分发')}</h1>
-          <p>{t('机器只填表，最后一下由你点。')}</p>
+          <p>{t('包由工作台生成，发布由你完成。')}</p>
         </div>
         <div className="md-dispatch-tools">
-          {maitian?.ok === false ? <span className="md-dispatch-warn">{t('连不上麦田：{error}', { error: maitian.error || '' })}</span> : null}
+          {maitian?.ok === false ? <span className="md-dispatch-warn">{t('发布台没响应：{error}', { error: maitian.error || '' })}</span> : null}
           <button type="button" className="md-btn is-small" onClick={() => { loadMaitian(); loadPlatforms() }}>{t('刷新')}</button>
         </div>
       </header>

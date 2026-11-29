@@ -12,7 +12,7 @@ import { generateToolImage, imageTool } from './image-tool.js'
 import { localIntent } from './intents.js'
 import { computeInsights, exportSkill, proposeRules } from './learn.js'
 import { createMonidRunner, fetchAccount, importPosts, monidStatus, postsToMaterial, resolveAccount, saveCovers } from './monid.js'
-import { maitianCheck, maitianDir, maitianDispatch, maitianJob, maitianPlatforms, maitianPull, maitianStatus } from './maitian.js'
+import { maitianCheck, maitianDir, maitianDispatch, maitianJob, maitianMark, maitianPlatforms, maitianPull, maitianStatus } from './maitian.js'
 import { applyOps, newId } from './ops.js'
 import { applyRevision, Producer } from './produce.js'
 import { publicSettings, Settings, imageReady } from './settings.js'
@@ -435,6 +435,7 @@ async function route(ctx, store, desk, req, res) {
     }
     case 'capture-url': return json(res, 200, await addFromUrl(ctx, store, body))
     case 'maitian/dispatch': return json(res, 200, maitianDispatch(String(body.id), body.platform ? String(body.platform) : undefined))
+    case 'maitian/mark': return json(res, 200, await maitianMark(String(body.id), String(body.platform), body.url ? String(body.url) : ''))
     case 'maitian/pull': {
       const result = await maitianPull(String(body.id))
       return json(res, 200, { ...result, state: await store.read() })

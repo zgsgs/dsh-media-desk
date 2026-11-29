@@ -106,6 +106,7 @@ body[data-ds-dark-theme] .md-root { color-scheme: dark; }
 .md-root .md-send { background: var(--primary); color: var(--on-primary); transition: opacity .15s, transform .2s var(--ease); }
 .md-root .md-send:disabled { opacity: .28; }
 .md-root .md-send:not(:disabled):hover { transform: translateY(-1px); }
+.md-seg.is-cal { margin-right: 6px; }
 .md-seg { display: inline-flex; gap: 0; padding: 4px; border-radius: var(--r-md); background: var(--hover); flex: none; }
 .md-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; min-width: 32px; padding: 0 10px; border-radius: var(--r-sm); color: var(--ink3); font-size: 12px; transition: background .2s var(--ease), color .2s; white-space: nowrap; }
 .md-seg button:hover { color: var(--ink); }
@@ -845,6 +846,7 @@ button.md-receipt:hover { transform: translateX(2px); }
 .md-version a:hover { text-decoration: underline; }
 
 /* ── 分发：日历条目左侧状态条、日程格「待点 / 失败」角标 + 一页队列 ───────── */
+.md-root .md-cal-grid.is-plan .md-cal-chip::before { display: none; }
 .md-root .md-cal-chip { position: relative; padding-left: 4px; }
 .md-root .md-cal-chip.has-await::before,
 .md-root .md-cal-chip.has-running::before,
@@ -855,6 +857,7 @@ button.md-receipt:hover { transform: translateX(2px); }
 .md-root .md-cal-chip.has-failed::before { background: #d13c35; }
 .md-root .md-cal-chip.has-live::before { background: #2fa36c; }
 .md-cal-date-wrap { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.md-cal-flag + .md-cal-flag { margin-left: 3px; }
 .md-cal-flag { flex: none; display: inline-flex; align-items: center; height: 15px; padding: 0 4px; border-radius: 4px; font-size: 9.5px; line-height: 15px; letter-spacing: .01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .md-cal-flag.is-await { color: #8a5a00; background: color-mix(in srgb, #d39a2c 20%, transparent); }
 .md-cal-flag.is-failed { color: #b4271f; background: color-mix(in srgb, #d13c35 16%, transparent); }
@@ -892,7 +895,7 @@ button.md-receipt:hover { transform: translateX(2px); }
 .md-root .md-dispatch-dot.is-failed { background: #d13c35; }
 .md-root .md-dispatch-dot.is-live { background: #2fa36c; }
 .md-root .md-dispatch-dot.is-idle { background: var(--ink4); }
-.md-root .md-dispatch-acts { display: flex; gap: 6px; }
+.md-root .md-dispatch-acts { flex-wrap: wrap; justify-content: flex-end; display: flex; gap: 6px; }
 .md-root .md-dispatch-acts a { text-decoration: none; color: inherit; }
 
 .md-root .md-plat-row { display: flex; flex-wrap: wrap; gap: 4px; }

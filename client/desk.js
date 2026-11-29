@@ -384,7 +384,7 @@ export async function dispatchToMaitian(id, platform) {
   try {
     const job = await request('maitian/dispatch', { id, platform })
     setDesk({ dispatchJob: job })
-    toast(t('已排进麦田，正在填写投稿页…'))
+    toast(t('正在生成发布包…'))
     const timer = setInterval(async () => {
       const next = await request(`maitian/job?id=${encodeURIComponent(job.id)}`).catch(() => null)
       if (!next?.state) return
@@ -392,7 +392,7 @@ export async function dispatchToMaitian(id, platform) {
       if (next.state !== 'running') {
         clearInterval(timer)
         await loadMaitian()
-        toast(next.state === 'done' ? t('已到「待你点发布」，去麦田的浏览器点一下') : t('分发失败：{error}', { error: next.log?.slice(-1)[0] ?? '' }), { error: next.state !== 'done' })
+        toast(next.state === 'done' ? t('发布包好了，去各平台手动发，发完回来标记') : t('分发失败：{error}', { error: next.log?.slice(-1)[0] ?? '' }), { error: next.state !== 'done' })
       }
     }, 1500)
     return job
@@ -412,13 +412,26 @@ export async function checkMaitian(id) {
   }
 }
 
-/** 回采：把链接、播放量写回工作台。 */
+/** 人工发完：回填链接，按实际发布时间对账。 */
+export async function markMaitian(id, platform) {
+  const url = window.prompt(t('作品链接（可留空）'), '')
+  if (url === null) return
+  try {
+    await request('maitian/mark', { id, platform, url })
+    await loadMaitian()
+    toast(t('已标记发布'))
+  } catch (err) {
+    report(err)
+  }
+}
+
+/** 回采：读本地账本，把链接与数据写回工作台。 */
 export async function pullMaitian(id) {
   try {
     const data = await request('maitian/pull', { id })
     setDesk({ state: data.state })
     await loadMaitian()
-    toast(t('已回采麦田数据'))
+    toast(t('已同步发布状态'))
   } catch (err) {
     report(err)
   }

@@ -67,6 +67,9 @@ function Chip({ item, maitian }) {
 function Calendar({ items, maitian }) {
   const [cursor, setCursor] = React.useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [over, setOver] = React.useState(null)
+  // 计划：只看「哪天发什么」；实况：叠上麦田任务状态。两种渲染共用一个日历与月份，不拆页面。
+  const [mode, setMode] = React.useState('live')
+  const live = mode === 'live'
   const days = useDayMap()
   const y = cursor.getFullYear()
   const m = cursor.getMonth()
@@ -91,7 +94,11 @@ function Calendar({ items, maitian }) {
   const monthIdeas = [...days.entries()].filter(([key]) => key.startsWith(prefix)).reduce((sum, [, list]) => sum + list.length, 0)
   const monthPosts = [...byDay.keys()].filter(key => key.startsWith(prefix)).reduce((sum, key) => sum + byDay.get(key).length, 0)
   const streak = computeStreak(items)
-  const awaitingMonth = items.filter(item => item.scheduledAt && dayKey(item.scheduledAt).startsWith(prefix) && taskKind(maitian, item.id)?.kind === 'await').length
+  // 待你点按「仍有点击任务」算，不能用合并状态：一条内容可能一个平台失败、另一个平台还等着点。
+  const awaitingMonth = items.filter((item) => {
+    if (!item.scheduledAt || !dayKey(item.scheduledAt).startsWith(prefix)) return false
+    return (maitian?.map?.[item.id]?.tasks ?? []).some(task => task.state === 'awaiting_user' || task.state === 'filled')
+  }).length
   return (
     <section className="md-tile md-cal-tile">
       <header className="md-cal-head">
@@ -101,22 +108,26 @@ function Calendar({ items, maitian }) {
           <div><dt>{t('连续记录')}</dt><dd>{streak}<small>{unit(streak, '天')}</small></dd></div>
           <div><dt>{t('本月灵感')}</dt><dd>{monthIdeas}<small>{t('条')}</small></dd></div>
           <div><dt>{t('本月发布')}</dt><dd>{monthPosts}<small>{t('条')}</small></dd></div>
-          {awaitingMonth ? <div className="is-alert"><dt>{t('待你点')}</dt><dd>{awaitingMonth}<small>{t('条')}</small></dd></div> : null}
+          {live && awaitingMonth ? <div className="is-alert"><dt>{t('待你点')}</dt><dd>{awaitingMonth}<small>{t('条')}</small></dd></div> : null}
         </dl>
         <span className="md-grow" />
+        <div className="md-seg is-cal" role="tablist">
+          <button type="button" role="tab" aria-selected={!live} className={!live ? 'is-on' : ''} onClick={() => setMode('plan')}>{t('计划')}</button>
+          <button type="button" role="tab" aria-selected={live} className={live ? 'is-on' : ''} onClick={() => setMode('live')}>{t('实况')}</button>
+        </div>
         <IconButton icon="chevL" label={t('上个月')} onClick={() => setCursor(new Date(y, m - 1, 1))} />
         <button type="button" className="md-pill is-small" onClick={() => setCursor(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>{t('今天')}</button>
         <IconButton icon="chevR" label={t('下个月')} onClick={() => setCursor(new Date(y, m + 1, 1))} />
       </header>
       <div className="md-cal-weeks">{WEEK.map(w => <span key={w}>{t(w)}</span>)}</div>
-      <div className="md-cal-grid" role="grid" style={{ '--rows': rows.length / 7 }}>
+      <div className={`md-cal-grid is-${mode}`} role="grid" style={{ '--rows': rows.length / 7 }}>
         {rows.map((date) => {
           const key = dayKey(date)
           const posts = byDay.get(key) ?? []
-          const states = posts.map(item => taskKind(maitian, item.id)).filter(Boolean)
-          const awaiting = states.filter(state => state.kind === 'await').length
-          const failed = states.filter(state => state.kind === 'failed').length
-          const dayFlag = awaiting ? { kind: 'await', n: awaiting, label: '待点 {n}' } : failed ? { kind: 'failed', n: failed, label: '失败 {n}' } : null
+          // 按平台任务数，不按内容合并状态：同一条可能一个平台失败、另一个平台还等人点。
+          const dayTasks = live ? posts.flatMap(item => maitian?.map?.[item.id]?.tasks ?? []) : []
+          const awaiting = dayTasks.filter(task => task.state === 'awaiting_user' || task.state === 'filled').length
+          const failed = dayTasks.filter(task => task.state === 'failed' || task.state === 'not_logged_in').length
           const ideas = days.get(key)
           const isToday = key === today
           return (
@@ -136,12 +147,13 @@ function Calendar({ items, maitian }) {
               <div className="md-cal-cell-top">
                 <span className="md-cal-date-wrap">
                   <span className="md-cal-date">{date.getDate()}</span>
-                  {dayFlag ? <span className={`md-cal-flag is-${dayFlag.kind}`}>{t(dayFlag.label, { n: dayFlag.n })}</span> : null}
+                  {awaiting ? <span className="md-cal-flag is-await">{t('待点 {n}', { n: awaiting })}</span> : null}
+                  {failed ? <span className="md-cal-flag is-failed">{t('失败 {n}', { n: failed })}</span> : null}
                 </span>
                 {ideas?.length || isToday ? <div className="md-cal-stamp"><Stamp list={ideas} today={isToday} label={t('{date}的灵感', { date: fmtDate(date) })} onOpen={() => openItem(ideas[0].id)} /></div> : null}
               </div>
               <div className="md-cal-posts">
-                {posts.slice(0, 2).map(item => <Chip key={item.id} item={item} maitian={maitian} />)}
+                {posts.slice(0, 2).map(item => <Chip key={item.id} item={item} maitian={maitian} live={live} />)}
                 {posts.length > 2 ? <span className="md-cal-more">{t('还有 {n} 条', { n: posts.length - 2 })}</span> : null}
               </div>
             </div>
