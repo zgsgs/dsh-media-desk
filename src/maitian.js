@@ -14,12 +14,15 @@ export function maitianDir() {
   return process.env.PUBLISH_ROOT || join(homedir(), '.dsh', 'media-desk', 'publish')
 }
 
-const TAIL = (stdout) => {
-  const text = String(stdout || '').trim().split('\n').filter(Boolean)
-  const last = text[text.length - 1] || '{}'
-  const start = last.indexOf('{')
-  return JSON.parse(start >= 0 ? last.slice(start) : last)
+export function parseBridgeOutput(stdout) {
+  // 桥接可能先打日志、再输出单行或多行 JSON；必须取完整 JSON 段，不能只看最后一行。
+  const text = String(stdout || '').trim()
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start < 0 || end < start) throw new Error(`桥接返回不是 JSON：${text.slice(0, 160)}`)
+  return JSON.parse(text.slice(start, end + 1))
 }
+const TAIL = parseBridgeOutput
 
 let cache = { at: 0, data: null }
 let platformCache = { at: 0, data: null }

@@ -36,6 +36,9 @@ export async function openBrowser(platform, { headless = false } = {}) {
     headless,
     viewport: { width: 1440, height: 900 },
     args: ['--no-first-run', '--no-default-browser-check', '--disable-blink-features=AutomationControlled'],
+    // macOS 上 Playwright 默认塞的 --no-sandbox 会让 Chrome 顶部弹「不受支持的标记」，
+    // 这里去掉；Linux 容器里仍保留，避免起不来。
+    ignoreDefaultArgs: process.platform === 'darwin' ? ['--no-sandbox'] : [],
   })
   contexts.set(platform, ctx)
   ctx.on('close', () => contexts.delete(platform))
