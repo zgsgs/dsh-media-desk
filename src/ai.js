@@ -29,7 +29,12 @@ export function setTextConfig(settings) {
 }
 
 export function textConfigInfo() {
-  return textConfig ? { provider: 'ark-text', model: textConfig.model, label: `方舟 ${textConfig.model}` } : null
+  if (!textConfig) return null
+  const model = textConfig.model
+  const short = model === 'doubao-seed-2-1-pro-260915' ? '2.1-pro'
+    : model === 'doubao-seed-2-1-turbo-260628' ? '2.1-turbo'
+      : model.replace(/^doubao-seed-/, '').replace(/-\d{6}$/, '')
+  return { provider: 'ark-text', model, label: `方舟 ${short}` }
 }
 
 export function setAssistantModel(sel) {

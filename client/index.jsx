@@ -187,7 +187,7 @@ export function Desk() {
           {canUndo ? <IconButton icon="undo" label={t('撤销上一步')} onClick={undo} /> : null}
           {ready ? <ModelButton /> : null}
           {ready ? <UpdateBadge /> : null}
-          <IconButton icon="gear" label={t('设置')} onClick={() => setDesk({ settingsOpen: true })} />
+          <button type="button" className="md-settings" onClick={() => setDesk({ settingsOpen: true })}><Icon name="gear" size={15} />{t('设置')}</button>
           {showDock ? null : <button type="button" className="md-open-dock" onClick={() => setDesk({ dockOpen: true })}><Icon name="chat" size={15} />{t('助手')}</button>}
         </header>
         <main className="md-content" key={view}>
