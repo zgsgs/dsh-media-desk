@@ -38,7 +38,11 @@ export function SettingsDialog() {
   React.useEffect(() => {
     if (!open || !settings) return
     const { image } = settings
-    setForm({ source: image.source ?? 'http', protocol: image.protocol ?? 'openai', language: settings.language ?? 'auto', baseUrl: image.baseUrl, model: image.model, apiKey: '', size: image.size, quality: image.quality, toolSize: image.toolSize ?? '1536x1024', toolQuality: image.toolQuality ?? '', extra: image.extra, exportDir: settings.exportDir ?? '', generateImages: settings.generateImages !== false, imageCount: settings.imageCount, shotCount: settings.shotCount })
+    setForm({
+      source: image.source ?? 'http', protocol: image.protocol ?? 'openai', language: settings.language ?? 'auto', baseUrl: image.baseUrl, model: image.model, apiKey: '', size: image.size, quality: image.quality, toolSize: image.toolSize ?? '1536x1024', toolQuality: image.toolQuality ?? '', extra: image.extra,
+      textSource: settings.text?.source ?? 'dsh', textProtocol: settings.text?.protocol ?? 'ark', textBaseUrl: settings.text?.baseUrl ?? 'https://ark.cn-beijing.volces.com/api/v3', textModel: settings.text?.model ?? 'doubao-seed-2-1-pro-260915', textApiKey: '',
+      exportDir: settings.exportDir ?? '', generateImages: settings.generateImages !== false, imageCount: settings.imageCount, shotCount: settings.shotCount,
+    })
     setSample(null)
   }, [open, settings])
   if (!open || !form) return null
@@ -47,6 +51,7 @@ export function SettingsDialog() {
   const payload = () => ({
     language: form.language,
     image: { source: form.source, protocol: form.protocol, baseUrl: form.baseUrl, model: form.model, apiKey: form.apiKey, size: form.size, quality: form.quality, toolSize: form.toolSize, toolQuality: form.toolQuality, extra: form.extra },
+    text: { source: form.textSource, protocol: form.textProtocol, baseUrl: form.textBaseUrl, model: form.textModel, apiKey: form.textApiKey },
     exportDir: form.exportDir, generateImages: form.generateImages, imageCount: Number(form.imageCount), shotCount: Number(form.shotCount),
   })
   const activePreset = PRESETS.find(p => p.baseUrl && p.baseUrl === form.baseUrl && (p.protocol ?? 'openai') === form.protocol && (!p.model || p.model === form.model))?.id ?? (form.baseUrl ? 'custom' : null)
@@ -68,6 +73,23 @@ export function SettingsDialog() {
           <span>{t('成稿保存到')}</span>
           <input value={form.exportDir} onChange={e => set('exportDir', e.target.value)} placeholder={settings.defaultExportDir} />
         </label>
+
+        <div className="md-field">
+          <span>{t('写稿用的文本模型')}</span>
+          <div className="md-presets" role="radiogroup" aria-label={t('写稿用的文本模型')}>
+            {[['dsh', '跟随 DSH'], ['http', '方舟文本免费额度']].map(([value, label]) => <button type="button" key={value} role="radio" aria-checked={form.textSource === value} className={form.textSource === value ? 'is-on' : ''} onClick={() => set('textSource', value)}>{t(label)}</button>)}
+          </div>
+          {form.textSource === 'http' ? <>
+            <small>{t('只出文字时走方舟文本模型，消耗 2.1-pro / 2.1-turbo 各自的 50 万免费 tokens；图片和视频另计费。')}</small>
+            <label className="md-field"><span>{t('文本接口地址')}</span><input type="url" value={form.textBaseUrl} onChange={e => set('textBaseUrl', e.target.value)} placeholder="https://ark.cn-beijing.volces.com/api/v3" /></label>
+            <label className="md-field"><span>{t('文本模型')}</span><select value={form.textModel} onChange={e => set('textModel', e.target.value)}>
+              <option value="doubao-seed-2-1-pro-260915">{t('2.1-pro（质量优先）')}</option>
+              <option value="doubao-seed-2-1-turbo-260628">{t('2.1-turbo（速度优先）')}</option>
+            </select></label>
+            <label className="md-field"><span>{t('文本密钥')}{settings.text?.hasKey ? t('（已保存，末四位 {hint}）', { hint: settings.text.keyHint }) : ''}</span><input type="password" autoComplete="off" value={form.textApiKey} onChange={e => set('textApiKey', e.target.value)} placeholder={settings.text?.hasKey ? t('留空复用已存的方舟 Key') : t('留空复用生图 Key')} /></label>
+            <small>{t('文本走方舟后，右上角的 DSH 助手模型不再影响写稿和聊天；两个方舟模型各 50 万 tokens，用完即停，不会自动转付费。')}</small>
+          </> : <small>{t('跟随 DeepSeek Harness 当前默认助手模型。')}</small>}
+        </div>
 
         <div className="md-field">
           <span>{t('生图来源')}</span>

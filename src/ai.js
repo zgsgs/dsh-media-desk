@@ -1,8 +1,9 @@
-// 模型调用与提示词。用的是 DeepSeek Harness 当前默认模型，不单独配置密钥。
+// 模型调用与提示词。默认跟随 DeepSeek Harness 当前模型，也可以把写稿文本切到方舟免费 token。
 // 模型不可用时一律显式降级：engine 字段告诉界面这次结果来自哪里。
 import { STATUS_LABEL, statusLabel } from './ops.js'
 import { activeStyle, draftFormat, referenceExcerpt, styleToVoice } from './style.js'
 import { byLang, currentLang, ENGLISH_DIRECTIVE, tr } from './i18n.js'
+import { textKey } from './settings.js'
 import { randomUUID } from 'node:crypto'
 
 /**
@@ -16,6 +17,20 @@ export const modelStatus = { ok: null, error: null }
 
 // 工作台里用户自己指定的助手模型；null 表示跟随 DeepSeek Harness 默认模型
 let assistantOverride = null
+
+// 文本走方舟时，这里存一份当前设置；只在进程内使用，不落浏览器。
+let textConfig = null
+
+export function setTextConfig(settings) {
+  const text = settings?.text
+  textConfig = text?.source === 'http' && text.baseUrl && text.model
+    ? { protocol: text.protocol ?? 'ark', baseUrl: text.baseUrl, model: text.model, apiKey: textKey(settings) }
+    : null
+}
+
+export function textConfigInfo() {
+  return textConfig ? { provider: 'ark-text', model: textConfig.model, label: `方舟 ${textConfig.model}` } : null
+}
 
 export function setAssistantModel(sel) {
   assistantOverride = sel?.provider && sel?.model ? { provider: sel.provider, model: sel.model } : null
@@ -35,10 +50,83 @@ export function defaultSelection(ctx) {
 }
 
 export function modelInfo(ctx) {
+  if (textConfig) return textConfigInfo()
   if (!ctx.get('llm')) return null
   const route = assistantOverride ?? defaultSelection(ctx)
   if (!route) return null
   return { provider: route.provider, model: route.model, label: route.model }
+}
+
+function redact(value, key) {
+  return key ? String(value).split(key).join('[key]') : String(value)
+}
+
+function textError(status, detail, key) {
+  const clean = redact(detail, key)
+  if (/ModelNotOpen|not open|not activated|not found/i.test(clean) || status === 404) return tr('方舟文本模型不存在或没有开通权限（{status}）', { status })
+  if (/quota|exceeded|limit/i.test(clean) || status === 429) return tr('方舟文本模型免费额度已用完或触发限流（{status}）', { status })
+  if (status === 401 || status === 403) return tr('方舟文本模型密钥无效或没有权限（{status}）', { status })
+  return tr('方舟文本模型返回 {status}：{detail}', { status, detail: clean.slice(0, 300) })
+}
+
+/** 直接调方舟 Chat Completions，流式回传正文；只用于“文本走方舟”这一档。 */
+async function callArkText({ system, user, maxTokens, signal, onText }) {
+  const base = String(textConfig.baseUrl).replace(/\/+$/, '').replace(/\/chat\/completions$/i, '')
+  let res
+  try {
+    res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${textConfig.apiKey}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: textConfig.model,
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+        max_tokens: maxTokens,
+        stream: true,
+      }),
+      signal,
+    })
+  } catch (err) {
+    if (signal?.aborted) throw err
+    throw new Error(tr('连不上方舟文本模型：{reason}', { reason: redact(err?.cause?.code ?? err?.message ?? err, textConfig.apiKey) }))
+  }
+  if (!res.ok) {
+    const raw = await res.text()
+    let data = null
+    try { data = JSON.parse(raw) } catch {}
+    const detail = [data?.error?.code, data?.error?.message, data?.message].filter(Boolean).join('：') || raw
+    throw new Error(textError(res.status, detail, textConfig.apiKey))
+  }
+  if (!res.body) throw new Error(tr('方舟文本模型没有返回内容'))
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let text = ''
+  let done = false
+  const consume = (line) => {
+    if (!line.startsWith('data:')) return
+    const payload = line.slice(5).trim()
+    if (payload === '[DONE]') { done = true; return }
+    try {
+      const data = JSON.parse(payload)
+      const delta = data?.choices?.[0]?.delta?.content
+      if (typeof delta === 'string' && delta) {
+        text += delta
+        onText?.(delta)
+      }
+    } catch {}
+  }
+  while (!done) {
+    const { value, done: finished } = await reader.read()
+    if (finished) break
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split(/\r?\n/)
+    buffer = lines.pop() ?? ''
+    for (const line of lines) consume(line.trim())
+  }
+  // 末行没有换行符时也要处理，不能把最后一段正文丢掉。
+  if (!done && buffer.trim()) consume(buffer.trim())
+  if (!text.trim()) throw new Error(tr('方舟文本模型没有返回文本'))
+  return { text, model: textConfig.model }
 }
 
 /**
@@ -50,6 +138,19 @@ export function modelInfo(ctx) {
 export async function callModel(ctx, { system, user, maxTokens = 4000, signal, onText, light = false, sessionId = PLUGIN_SESSION_ID }) {
   const info = modelInfo(ctx)
   if (!info) throw new Error(tr('当前没有可用模型'))
+  const systemText = currentLang() === 'en' ? `${system}\n${ENGLISH_DIRECTIVE}` : system
+  if (textConfig) {
+    try {
+      const result = await callArkText({ system: systemText, user, maxTokens, signal, onText })
+      modelStatus.ok = true
+      modelStatus.error = null
+      return result
+    } catch (err) {
+      modelStatus.ok = false
+      modelStatus.error = err.message
+      throw err
+    }
+  }
   const llm = ctx.get('llm')
   try {
     const call = await llm.prepareCall(
@@ -63,7 +164,7 @@ export async function callModel(ctx, { system, user, maxTokens = 4000, signal, o
     let text = ''
     for await (const chunk of call.stream({
       ...call.config,
-      system: currentLang() === 'en' ? `${system}\n${ENGLISH_DIRECTIVE}` : system,
+      system: systemText,
       messages: [{ role: 'user', content: [{ type: 'text', text: user }], source: { kind: 'dsh-media-desk' } }],
       sessionId,
       signal,

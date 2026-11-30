@@ -212,6 +212,8 @@ dsh plugin --profile web add dsh-media-desk
 | **画封面、配图、分镜** | 自己的生图 API Key，或 DSH 已注册的订阅生图工具，在插件设置里选 | 脚本和分镜文案照常，封面变成纯文字版 |
 | **导入自己的账号**（可选） | 第三方服务 Monid，按次计费：小红书一个账号约 0.02 美元（一毛多），抖音、B 站、TikTok、Instagram、X 不到 1 美分 | 手动录数据，或贴内容提炼风格 |
 
+写稿的文本模型默认跟随 DeepSeek Harness 当前助手模型；设置里可以切到「方舟免费额度」，直接调方舟 `POST /api/v3/chat/completions`，不用再经过 DSH。文本 Key 留空会复用同一账号的生图 Key。`doubao-seed-2-1-pro-260915` 和 `doubao-seed-2-1-turbo-260628` 各有 50 万 tokens 免费额度，用完即停，不会自动转付费；只出文字、不生成图片时，一次成稿只消耗文本 tokens。图片和视频仍按张/按用量单独计费。
+
 生图支持 OpenAI 兼容图片接口（`POST {接口地址}/images/generations`），也支持阿里云百炼：千问图像走同步接口，万相 2.5 及以下走异步任务接口。设置里预填了 OpenAI、xAI、火山方舟、智谱、硅基流动、阿里云百炼、百炼 Token Plan 和百炼万相（异步），也可以自定义。填好点「试画一张」就知道通没通。一次成稿默认 9 张图，数量可调；也可以在「一键成稿」前取消「生成图片」，这次只出文字版，之后仍能单张补画。密钥只存在本机的 `settings.json`，权限 600，不进内容数据，也不会发给文字模型。火山方舟用标准方舟 Key 配 `/api/v3`；Agent Plan 的 Key 改配 `/api/plan/v3`。Seedream 按张计费，`1536x1024` 约 0.13 元一张（以控制台账单为准），需先在方舟控制台「开通管理」开通视觉模型；模型未开通会返回 `InvalidEndpointOrModel.NotFound` 或 `InvalidEndpoint.ClosedEndpoint`，账号用量上限为 0 会返回 `SetLimitExceeded`。方舟 4.5 有 200 张免费额度、4.0 有 200 张、5.0-lite 有 50 张，5.5 没有免费额度；4.5 的尺寸下限是 `2560x1440`，设置里的「方舟免费额度」预设已按这个尺寸填好，开通后可直接试画。
 
 <br>

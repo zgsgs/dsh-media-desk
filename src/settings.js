@@ -5,6 +5,8 @@ import { tr } from './i18n.js'
 
 const DEFAULTS = {
   image: { source: 'http', protocol: 'openai', baseUrl: '', model: '', apiKey: '', size: '1536x1024', quality: '', toolSize: '1536x1024', toolQuality: '', extra: '' },
+  // 写稿用的文本模型：默认跟随 DSH；也可直接走方舟免费 token。
+  text: { source: 'dsh', protocol: 'ark', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-seed-2-1-pro-260915', apiKey: '' },
   // 助手文字模型：空对象表示跟随 DeepSeek Harness 默认模型
   assistant: { provider: '', model: '' },
   voice: '',
@@ -30,7 +32,7 @@ export class Settings {
     // 每次都读文件：桌面版和 Web 版可能同时运行
     try {
       const saved = JSON.parse(await readFile(this.file, 'utf8'))
-      this.value = { ...DEFAULTS, ...saved, image: { ...DEFAULTS.image, ...saved.image }, assistant: { ...DEFAULTS.assistant, ...(saved.assistant ?? {}) } }
+      this.value = { ...DEFAULTS, ...saved, image: { ...DEFAULTS.image, ...saved.image }, text: { ...DEFAULTS.text, ...(saved.text ?? {}) }, assistant: { ...DEFAULTS.assistant, ...(saved.assistant ?? {}) } }
     } catch (err) {
       if (err.code !== 'ENOENT') throw err
       this.value = structuredClone(DEFAULTS)
@@ -91,6 +93,26 @@ export class Settings {
     }
     if (typeof image.apiKey === 'string' && image.apiKey.trim()) next.image.apiKey = image.apiKey.trim()
     if (image.clearKey === true) next.image.apiKey = ''
+    if (patch.text && typeof patch.text === 'object') {
+      const text = patch.text
+      if (text.source !== undefined) {
+        if (!['dsh', 'http'].includes(text.source)) throw Object.assign(new Error(tr('文本模型来源无效')), { status: 400 })
+        next.text.source = text.source
+      }
+      if (text.protocol !== undefined) {
+        if (!['ark', 'openai'].includes(text.protocol)) throw Object.assign(new Error(tr('文本模型协议无效')), { status: 400 })
+        next.text.protocol = text.protocol
+      }
+      if (typeof text.baseUrl === 'string') {
+        const url = text.baseUrl.trim().replace(/\/+$/, '').replace(/\/chat\/completions$/i, '')
+        if (url && !/^https?:\/\/[^\s]+$/i.test(url)) throw Object.assign(new Error(tr('接口地址要以 http:// 或 https:// 开头')), { status: 400 })
+        next.text.baseUrl = url
+      }
+      if (typeof text.model === 'string') next.text.model = text.model.trim().slice(0, 200)
+      if (typeof text.apiKey === 'string' && text.apiKey.trim()) next.text.apiKey = text.apiKey.trim()
+      if (text.clearKey === true) next.text.apiKey = ''
+      if (next.text.source === 'http' && (!next.text.baseUrl || !next.text.model)) throw Object.assign(new Error(tr('走方舟免费额度前，先填好接口地址和模型')), { status: 400 })
+    }
     if (patch.assistant && typeof patch.assistant === 'object') {
       const provider = typeof patch.assistant.provider === 'string' ? patch.assistant.provider.trim().slice(0, 200) : ''
       const model = typeof patch.assistant.model === 'string' ? patch.assistant.model.trim().slice(0, 200) : ''
@@ -118,8 +140,27 @@ export function imageReady(settings, toolAvailable = false) {
   return Boolean(settings.image.baseUrl && settings.image.model && settings.image.apiKey)
 }
 
+/** 文本走方舟时，没单独填 Key 就复用同一账号的生图 Key。 */
+export function textKey(settings) {
+  if (settings.text?.apiKey) return settings.text.apiKey
+  if (settings.image?.protocol === 'ark' && settings.image?.apiKey) return settings.image.apiKey
+  return ''
+}
+
+export function textReady(settings) {
+  return Boolean(settings.text?.source === 'http' && settings.text.baseUrl && settings.text.model && textKey(settings))
+}
+
 /** 发给浏览器的版本：只告诉它有没有密钥和末四位。 */
 export function publicSettings(settings, toolAvailable = false) {
   const { apiKey, ...image } = settings.image
-  return { ...settings, image: { ...image, hasKey: Boolean(apiKey), keyHint: apiKey ? apiKey.slice(-4) : '' }, imageToolAvailable: toolAvailable, imageReady: imageReady(settings, toolAvailable) }
+  const { apiKey: textApiKeyRaw, ...text } = settings.text
+  const key = textKey(settings)
+  return {
+    ...settings,
+    image: { ...image, hasKey: Boolean(apiKey), keyHint: apiKey ? apiKey.slice(-4) : '' },
+    text: { ...text, hasKey: Boolean(key), keyHint: key ? key.slice(-4) : '', ready: textReady(settings) },
+    imageToolAvailable: toolAvailable,
+    imageReady: imageReady(settings, toolAvailable),
+  }
 }
