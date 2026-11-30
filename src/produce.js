@@ -352,6 +352,9 @@ export class Producer {
         asset.status = 'failed'
         asset.error = err.message
       })
+      // 鉴权、模型未开通、限流这类错误对每张图都一样，继续跑只会连续失败、整页反复重绘。
+      const fatal = [401, 403, 404, 429].includes(err?.status) || /ClosedEndpoint|SetLimitExceeded|InvalidEndpointOrModel|密钥无效|模型.*(未开通|不存在)|接口地址/.test(String(err?.message ?? ''))
+      if (fatal) throw err
     }
   }
 

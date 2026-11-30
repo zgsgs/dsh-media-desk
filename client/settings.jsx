@@ -10,7 +10,7 @@ const PRESETS = [
   { id: 'openai', label: 'OpenAI', protocol: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-image-1', size: '1536x1024', quality: 'medium', extra: '' },
   { id: 'xai', label: 'xAI', protocol: 'openai', baseUrl: 'https://api.x.ai/v1', model: 'grok-2-image', size: '', quality: '', extra: '' },
   { id: 'ark', label: '火山方舟', protocol: 'ark', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-seedream-5-5-261028', size: '1536x1024', quality: '', extra: '{"watermark":false}' },
-  { id: 'ark-free', label: '方舟免费额度', protocol: 'ark', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-seedream-4-5-251128', size: '1536x1024', quality: '', extra: '{"watermark":false}' },
+  { id: 'ark-free', label: '方舟免费额度', protocol: 'ark', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-seedream-4-5-251128', size: '2560x1440', quality: '', extra: '{"watermark":false}' },
   { id: 'zhipu', label: '智谱', protocol: 'openai', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'cogview-4', size: '1024x1024', quality: '', extra: '' },
   { id: 'silicon', label: '硅基流动', protocol: 'openai', baseUrl: 'https://api.siliconflow.cn/v1', model: '', size: '', quality: '', extra: '{"image_size":"1024x1024"}' },
   { id: 'bailian', label: '阿里云百炼', protocol: 'bailian', baseUrl: 'https://dashscope.aliyuncs.com', model: 'qwen-image-2.0-pro', size: '2688x1536', quality: '', extra: '' },
@@ -90,7 +90,7 @@ export function SettingsDialog() {
             ))}
           </div>
           <small>{t('支持 OpenAI 兼容图片接口（/images/generations），以及阿里云百炼的千问同步接口和万相异步接口。')}</small>
-          {form.protocol === 'ark' && form.model === 'doubao-seedream-4-5-251128' ? <small>{t('先用 4.5 的 200 张免费额度；4.0 还有 200 张，5.0-lite 50 张；5.5 没有免费额度。')}</small> : null}
+          {form.protocol === 'ark' && form.model === 'doubao-seedream-4-5-251128' ? <small>{t('先用 4.5 的 200 张免费额度；4.0 还有 200 张，5.0-lite 50 张；5.5 没有免费额度。4.5 最低 2560×1440，已自动填好。')}</small> : null}
           {form.protocol === 'ark' && form.model !== 'doubao-seedream-4-5-251128' ? <small>{t('方舟生图按张计费，需先在控制台开通 Seedream；标准 API Key 用 /api/v3，Agent Plan Key 用 /api/plan/v3。')}</small> : null}
         </div>
         <label className="md-field">

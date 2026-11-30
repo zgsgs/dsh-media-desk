@@ -241,7 +241,7 @@ export const PAGES = {
   生图模型: 'Image model',
   '支持 OpenAI 兼容图片接口（/images/generations），以及阿里云百炼的千问同步接口和万相异步接口。': 'Works with OpenAI-compatible image APIs (/images/generations), plus Alibaba Bailian Qwen sync and Wan async endpoints.',
   '方舟生图按张计费，需先在控制台开通 Seedream；标准 API Key 用 /api/v3，Agent Plan Key 用 /api/plan/v3。': 'Ark image generation is billed per image and Seedream must be enabled in the console first. Standard API keys use /api/v3; Agent Plan keys use /api/plan/v3.',
-  '先用 4.5 的 200 张免费额度；4.0 还有 200 张，5.0-lite 50 张；5.5 没有免费额度。': 'Use the 200 free images on 4.5 first; 4.0 has another 200 and 5.0-lite has 50. 5.5 has no free quota.',
+  '先用 4.5 的 200 张免费额度；4.0 还有 200 张，5.0-lite 50 张；5.5 没有免费额度。4.5 最低 2560×1440，已自动填好。': 'Use the 200 free images on 4.5 first; 4.0 has another 200 and 5.0-lite has 50. 5.5 has no free quota. Seedream 4.5 needs at least 2560x1440, already filled in.',
   接口地址: 'Endpoint',
   接口协议: 'API protocol',
   'OpenAI 兼容': 'OpenAI compatible',

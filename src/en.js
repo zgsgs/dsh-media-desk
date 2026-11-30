@@ -107,6 +107,9 @@ export const EN = {
   未命名: 'Untitled',
 
   // 生图
+  '方舟模型还没开通或端点已关闭，去方舟控制台「开通管理」开通 Seedream': 'This Ark model is not activated or its endpoint is closed. Open Seedream in the Ark console.',
+  '方舟账号的模型用量上限已到，去「开通管理」调高上限或开通模型': 'This Ark account reached its model usage limit. Raise the limit or activate the model in the Ark console.',
+  '方舟模型不存在或当前账号没有开通权限，先在控制台开通 Seedream': 'This Ark model does not exist or is not enabled for this account. Activate Seedream first.',
   '密钥无效或没有这个模型的权限（{status}）': 'The key is invalid or can\'t use this model ({status})',
   '接口地址或模型不对（404）': 'Wrong endpoint or model (404)',
   '请求太频繁或额度不足（429）': 'Too many requests or out of quota (429)',

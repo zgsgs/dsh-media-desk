@@ -27,6 +27,9 @@ function redact(text, key) {
 }
 
 function explain(status, detail) {
+  if (/ClosedEndpoint/.test(detail)) return tr('方舟模型还没开通或端点已关闭，去方舟控制台「开通管理」开通 Seedream')
+  if (/SetLimitExceeded/.test(detail)) return tr('方舟账号的模型用量上限已到，去「开通管理」调高上限或开通模型')
+  if (/InvalidEndpointOrModel\.NotFound/.test(detail)) return tr('方舟模型不存在或当前账号没有开通权限，先在控制台开通 Seedream')
   if (status === 401 || status === 403) return tr('密钥无效或没有这个模型的权限（{status}）', { status })
   if (status === 404) return tr('接口地址或模型不对（404）')
   if (status === 429) return tr('请求太频繁或额度不足（429）')
@@ -137,7 +140,9 @@ async function requestImages(image, prompt, body, fetchImpl, signal) {
     // 网关偶尔返回 HTML 错误页
   }
   if (!res.ok) {
-    const error = new Error(explain(res.status, redact(data?.error?.message ?? data?.message ?? '', image.apiKey)))
+    const detail = [data?.error?.code, data?.error?.message, data?.message].filter(Boolean).join('：')
+    const error = new Error(explain(res.status, redact(detail, image.apiKey)))
+    error.status = res.status
     error.retryable = res.status >= 500
     throw error
   }
@@ -391,7 +396,10 @@ export async function generateImage(image, prompt, { fetchImpl = fetch, signal, 
     }
   }
   const message = lastError.name === 'TimeoutError' ? tr('生图超时，可以重试') : isUrlError(lastError) ? tr('图片地址不对：{reason}', { reason: redact(lastError.message, image.apiKey) }) : lastError.name === 'TypeError' ? tr('连不上生图服务：{reason}', { reason: redact(lastError.cause?.code ?? lastError.message, image.apiKey) }) : redact(lastError.message, image.apiKey)
-  throw new Error(message)
+  const error = new Error(message)
+  error.status = lastError.status
+  error.retryable = lastError.retryable
+  throw error
 }
 
 const COVER_STYLE = 'Editorial cover image, striking composition with calm negative space in the lower third, refined and cinematic, no text, no letters, no logo.'

@@ -42,6 +42,18 @@ test('火山方舟：402/403 给出可读错误，且不泄露密钥', async () 
   await assert.rejects(generateImage(ARK, 'p', { fetchImpl: denied }), err => /密钥无效|权限/.test(err.message) && !err.message.includes(KEY))
 })
 
+test('火山方舟：模型未开通/端点关闭/用量上限给控制台可执行的提示', async () => {
+  const cases = [
+    [404, { error: { code: 'InvalidEndpointOrModel.NotFound', message: 'The model or endpoint does not exist' } }, /没有开通权限/],
+    [400, { error: { code: 'InvalidEndpoint.ClosedEndpoint', message: 'The endpoint is closed' } }, /开通管理/],
+    [429, { error: { code: 'SetLimitExceeded', message: 'Usage limit reached' } }, /调高上限/],
+  ]
+  for (const [status, body, expected] of cases) {
+    const fetchImpl = async () => new Response(JSON.stringify(body), { status })
+    await assert.rejects(generateImage(ARK, 'p', { fetchImpl }), err => expected.test(err.message) && err.status === status)
+  }
+})
+
 test('设置接受 ark 协议并归一化完整端点', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'media-desk-ark-'))
   try {

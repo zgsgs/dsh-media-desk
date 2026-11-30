@@ -479,6 +479,26 @@ test('Producer 一张图失败不影响其他，可以单独重画', async () =>
   }
 })
 
+test('Producer 方舟模型未开通时第一张就停，不连续失败一整页', async () => {
+  let calls = 0
+  const generate = async () => {
+    calls += 1
+    throw Object.assign(new Error('方舟模型不存在或没有开通权限'), { status: 404 })
+  }
+  const callText = async ({ system }) => (isPlan(system) ? { text: PLAN, model: 'd' } : { text: '# T\n正文', model: 'd' })
+  const { dir, store, producer } = await producerFixture({ callText, generate })
+  try {
+    await producer.start('seed_2')
+    await waitDone(producer, 'seed_2')
+    const p = (await store.read()).items.find(i => i.id === 'seed_2').production
+    assert.equal(p.status, 'failed')
+    assert.match(p.error, /没有开通权限/)
+    assert.ok(calls <= 3, `并发三张都失败后就停，实际 ${calls} 次`)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('Producer 没接生图时只出文字和分镜文案，没有模型时给结构草稿', async () => {
   const callText = async () => { throw new Error('no model') }
   const generate = async () => { throw new Error('不该被调用') }
