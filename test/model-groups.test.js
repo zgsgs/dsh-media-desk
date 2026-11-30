@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  collectRows, commonRows, humanizeModel, matchesQuery, providerLabel, rowsForView, shortSource, versionLabel,
+  capabilityOf, collectRows, commonRows, humanizeModel, matchesQuery, providerLabel, rowsForView, shortSource, versionLabel,
 } from '../client/model-groups.js'
 
 const providers = [
@@ -64,19 +64,35 @@ test('同名模型来自多个通道时合成一行，来源可见', () => {
   assert.equal(flash.providers.length, 2)
 })
 
+test('能力类型按实际模型名与通道划分', () => {
+  assert.equal(capabilityOf('火山方舟（AI Hub）', 'doubao-seed-2-1-pro'), 'text')
+  assert.equal(capabilityOf('Ollama 本地', 'qwen3:8b'), 'text')
+  assert.equal(capabilityOf('DeepSeek (modlens vision)', 'DeepSeek-V4-Pro'), 'vision')
+  assert.equal(capabilityOf('x', 'voice-tts'), 'speech')
+  assert.equal(capabilityOf('x', 'seedance-1-0-video'), 'video')
+  assert.equal(capabilityOf('x', 'doubao-seedream-5-5'), 'image')
+  assert.equal(capabilityOf('x', 'bge-large-embedding'), 'embedding')
+  assert.equal(capabilityOf('x', 'bge-reranker-v2'), 'rerank')
+})
+
 test('常用每类只留一个代表，视觉模型不混进文字组', () => {
   const rows = collectRows(providers)
   const common = commonRows(rows)
   assert.equal(new Set(common.map(row => row.family)).size, common.length)
-  assert.equal(common.some(row => row.family === 'vision'), false)
-  assert.equal(rowsForView(rows, 'vision').length, 1)
-  assert.equal(rowsForView(rows, 'deepseek').length, 2)
+  assert.equal(common.every(row => row.capability === 'text'), true)
+  assert.equal(rowsForView(rows, 'all', 'text').length, 4)
+  assert.equal(rowsForView(rows, 'all', 'vision').length, 1)
+  assert.equal(rowsForView(rows, 'common').length, 3)
+  assert.equal(rowsForView(rows, 'deepseek').length, 3)
   assert.equal(rowsForView(rows, 'other').length, 0)
 })
 
-test('搜索能命中模型名和来源', () => {
+test('搜索能命中模型名、来源和能力类型', () => {
   const rows = collectRows(providers)
   assert.equal(matchesQuery(rows[0], 'doubao'), true)
   assert.equal(matchesQuery(rows[0], '方舟'), true)
+  assert.equal(matchesQuery(rows[0], '视觉'), false)
+  const vision = rows.find(row => row.capability === 'vision')
+  assert.equal(matchesQuery(vision, '视觉'), true)
   assert.equal(matchesQuery(rows[0], '不存在'), false)
 })

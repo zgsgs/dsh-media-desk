@@ -1,8 +1,14 @@
 // 助手模型的分组、命名与版本折叠。纯函数，界面和测试共用同一套规则。
-export const FAMILY_ORDER = ['doubao', 'deepseek', 'kimi', 'glm', 'local', 'vision', 'other']
+export const FAMILY_ORDER = ['doubao', 'deepseek', 'kimi', 'glm', 'local', 'other']
 export const FAMILY_LABELS = {
   doubao: '豆包', deepseek: 'DeepSeek', kimi: 'Kimi', glm: 'GLM',
-  local: '本地', vision: '视觉', other: '其他',
+  local: '本地', other: '其他',
+}
+
+export const CAPABILITY_ORDER = ['text', 'vision', 'speech', 'video', 'image', 'embedding', 'rerank']
+export const CAPABILITY_LABELS = {
+  text: '文本', vision: '视觉', speech: '语音', video: '视频',
+  image: '图像', embedding: '向量', rerank: '重排',
 }
 
 const TITLE_WORDS = new Set([
@@ -82,10 +88,22 @@ export function shortSource(label) {
   return label
 }
 
+/** 能力类型：按模型名与接入通道判断，不依赖固定清单。 */
+export function capabilityOf(providerName, modelName) {
+  const raw = `${providerName ?? ''} ${modelName ?? ''}`
+  if (/modlens|vision/i.test(raw)) return 'vision'
+  if (/rerank|reranker/i.test(raw)) return 'rerank'
+  if (/(speech|tts|asr|voice|audio|whisper|sensevoice)/i.test(raw)) return 'speech'
+  if (/(video|seedance|sora|veo|kling|hailuo)/i.test(raw)) return 'video'
+  if (/(image|seedream|imagen|dall.?e|flux|midjourney|stable.?diffusion)/i.test(raw)) return 'image'
+  if (/(embed|embedding|bge|gte)/i.test(raw)) return 'embedding'
+  return 'text'
+}
+
+/** 厂商分组：模型名优先，接入通道只用于判断本地。 */
 export function familyOf(providerName, modelName) {
   const p = String(providerName ?? '')
   const m = String(modelName ?? '')
-  if (/modlens|vision/i.test(`${p} ${m}`)) return 'vision'
   if (/ollama|本地/i.test(p)) return 'local'
   if (/kimi/i.test(m)) return 'kimi'
   if (/glm/i.test(m)) return 'glm'
@@ -131,12 +149,13 @@ export function collectRows(providers) {
   const rows = new Map()
   for (const p of providers ?? []) {
     for (const m of p.models ?? []) {
+      const capability = capabilityOf(p.name, m.name)
       const family = familyOf(p.name, m.name)
       const name = humanizeModel(m.name) || humanizeModel(m.id)
-      const key = `${family}|${name.toLowerCase()}`
+      const key = `${capability}|${family}|${name.toLowerCase()}`
       let row = rows.get(key)
       if (!row) {
-        row = { key, family, name, providers: new Map() }
+        row = { key, capability, family, name, providers: new Map() }
         rows.set(key, row)
       }
       let source = row.providers.get(p.provider)
@@ -172,29 +191,37 @@ export function collectRows(providers) {
   })
 }
 
-/** 常用：每个模型家族只留一个代表，优先 Pro / Flash / 本地。 */
+/** 常用：只在文本模型里，每个厂商留一个代表。 */
 export function commonRows(rows) {
   const picked = []
-  // 视觉模型只在「视觉」分类里出现；放进常用会和同名的文字模型并排，看起来像重复。
+  // 视觉模型不进常用：同名文字版与视觉版并排，看起来像重复。
   for (const family of ['doubao', 'deepseek', 'local', 'kimi', 'glm', 'other']) {
-    const row = rows.find(item => item.family === family)
+    const row = rows.find(item => item.family === family && item.capability === 'text')
     if (row) picked.push(row)
   }
   return picked.slice(0, 4)
 }
 
-/** 左侧分类对应的模型行。 */
-export function rowsForView(rows, view) {
-  if (view === 'common') return commonRows(rows)
-  if (view === 'all') return rows
-  if (view === 'other') return rows.filter(row => row.family === 'other')
-  return rows.filter(row => row.family === view)
+/** 左侧厂商分类 + 顶部能力分类对应的模型行。 */
+export function rowsForView(rows, view, capability = 'all') {
+  const scoped = capability && capability !== 'all'
+    ? rows.filter(row => row.capability === capability)
+    : rows
+  if (view === 'common') return commonRows(scoped)
+  if (view === 'all') return scoped
+  if (view === 'other') return scoped.filter(row => row.family === 'other')
+  return scoped.filter(row => row.family === view)
 }
 
-/** 搜索：模型名、来源、家族都能命中。 */
+/** 搜索：模型名、来源、厂商、能力都能命中。 */
 export function matchesQuery(row, query) {
   const q = String(query ?? '').trim().toLowerCase()
   if (!q) return true
-  return [row.name, row.family, FAMILY_LABELS[row.family] ?? '', ...row.providers.map(source => `${source.name} ${source.label}`)]
-    .join(' ').toLowerCase().includes(q)
+  return [
+    row.name,
+    row.family,
+    FAMILY_LABELS[row.family] ?? '',
+    CAPABILITY_LABELS[row.capability] ?? '',
+    ...row.providers.map(source => `${source.name} ${source.label}`),
+  ].join(' ').toLowerCase().includes(q)
 }

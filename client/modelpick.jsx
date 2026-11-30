@@ -1,10 +1,11 @@
-// 助手模型选择：顶栏按钮 + 弹窗。按常用 / 厂商 / 本地视觉分类，同名版本折叠。
+// 助手模型选择：顶栏按钮 + 弹窗。顶部按能力分类，左侧按厂商分类，同名版本折叠。
 import React from 'react'
 import { fetchModels, saveAssistant, setDesk, useDesk } from './desk.js'
 import { t } from './i18n.js'
 import { Dialog, Icon } from './ui.jsx'
 import {
-  FAMILY_LABELS, FAMILY_ORDER, collectRows, commonRows, humanizeModel, matchesQuery, rowsForView, shortSource,
+  CAPABILITY_LABELS, CAPABILITY_ORDER, FAMILY_LABELS, FAMILY_ORDER,
+  collectRows, commonRows, humanizeModel, matchesQuery, rowsForView, shortSource,
 } from './model-groups.js'
 
 export function ModelButton() {
@@ -26,7 +27,7 @@ function ModelRow({ row, current, busy, expanded, onToggle, onPick }) {
   const primary = row.providers[0]
   const primaryModel = primary?.models[0]
   const versionCount = Math.max(...row.providers.map(source => source.models.length))
-  const primaryLabel = row.family === 'vision' ? t('视觉') : t(primary?.label ?? '')
+  const primaryLabel = row.capability === 'text' ? t(primary?.label ?? '') : t(CAPABILITY_LABELS[row.capability])
   const nameTags = [primaryLabel, primaryModel?.version ? `· ${primaryModel.version}` : ''].filter(Boolean)
 
   return (
@@ -96,6 +97,7 @@ export function ModelPicker() {
   const [data, setData] = React.useState(null)
   const [error, setError] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
+  const [capability, setCapability] = React.useState('all')
   const [view, setView] = React.useState('common')
   const [query, setQuery] = React.useState('')
   const [expanded, setExpanded] = React.useState(null)
@@ -112,33 +114,44 @@ export function ModelPicker() {
     if (!open) return
     setQuery('')
     setExpanded(null)
+    setCapability('all')
     setView('common')
     load()
   }, [open, load])
 
   const rows = React.useMemo(() => collectRows(data?.providers), [data])
+
+  const capabilityCounts = React.useMemo(() => {
+    const counts = { all: rows.length }
+    for (const key of CAPABILITY_ORDER) counts[key] = rows.filter(row => row.capability === key).length
+    return counts
+  }, [rows])
+
+  const scopedRows = React.useMemo(() => capability === 'all'
+    ? rows
+    : rows.filter(row => row.capability === capability), [rows, capability])
+
   const counts = React.useMemo(() => ({
-    common: commonRows(rows).length,
-    all: rows.length,
-    doubao: rows.filter(row => row.family === 'doubao').length,
-    deepseek: rows.filter(row => row.family === 'deepseek').length,
-    kimi: rows.filter(row => row.family === 'kimi').length,
-    glm: rows.filter(row => row.family === 'glm').length,
-    other: rows.filter(row => row.family === 'other').length,
-    local: rows.filter(row => row.family === 'local').length,
-    vision: rows.filter(row => row.family === 'vision').length,
-  }), [rows])
+    common: commonRows(scopedRows).length,
+    all: scopedRows.length,
+    doubao: scopedRows.filter(row => row.family === 'doubao').length,
+    deepseek: scopedRows.filter(row => row.family === 'deepseek').length,
+    kimi: scopedRows.filter(row => row.family === 'kimi').length,
+    glm: scopedRows.filter(row => row.family === 'glm').length,
+    other: scopedRows.filter(row => row.family === 'other').length,
+    local: scopedRows.filter(row => row.family === 'local').length,
+  }), [scopedRows])
 
   const groups = React.useMemo(() => {
     const visible = query.trim()
-      ? rows.filter(row => matchesQuery(row, query))
-      : rowsForView(rows, view)
+      ? scopedRows.filter(row => matchesQuery(row, query))
+      : rowsForView(rows, view, capability)
     if (query.trim()) return [{ key: 'search', label: t('搜索结果'), rows: visible }]
     if (view === 'common') return [{ key: 'common', label: t('常用'), rows: visible }]
     return FAMILY_ORDER
       .map(family => ({ key: family, label: t(FAMILY_LABELS[family]), rows: visible.filter(row => row.family === family) }))
       .filter(group => group.rows.length > 0)
-  }, [rows, query, view])
+  }, [rows, scopedRows, query, view, capability])
 
   if (!open) return null
 
@@ -156,6 +169,16 @@ export function ModelPicker() {
     return save({ provider, model })
   }
   const toggle = key => setExpanded(current => current === key ? null : key)
+  const chooseCapability = key => {
+    setCapability(key)
+    setView(key === 'all' ? 'common' : 'all')
+    setExpanded(null)
+  }
+
+  const capTabs = [
+    { key: 'all', label: '全部' },
+    ...CAPABILITY_ORDER.map(key => ({ key, label: CAPABILITY_LABELS[key] })),
+  ].filter(item => capabilityCounts[item.key] > 0)
 
   const rail = [
     { key: 'common', label: '常用' },
@@ -166,7 +189,6 @@ export function ModelPicker() {
     { key: 'glm', label: 'GLM' },
     { key: 'other', label: '其他' },
     { key: 'local', label: '本地' },
-    { key: 'vision', label: '视觉' },
   ].filter(item => counts[item.key] > 0)
 
   return (
@@ -197,62 +219,78 @@ export function ModelPicker() {
         {data && !data.providers.length && !error ? <p className="md-model-empty">{t('还没有已接入的模型提供方。')}</p> : null}
 
         {data?.providers.length ? (
-          <div className="md-model-layout">
-            <nav className="md-model-rail" aria-label={t('模型分类')}>
-              {rail.map((item, index) => (
+          <>
+            <nav className="md-model-caps" aria-label={t('模型类型')}>
+              {capTabs.map(item => (
                 <button
                   type="button"
                   key={item.key}
-                  className={view === item.key && !query.trim() ? 'is-on' : ''}
-                  onClick={() => { setView(item.key); setExpanded(null) }}
+                  className={capability === item.key && !query.trim() ? 'is-on' : ''}
+                  onClick={() => chooseCapability(item.key)}
                 >
                   <span>{t(item.label)}</span>
-                  <small>{counts[item.key]}</small>
-                  {index === 1 && rail.length > 2 ? <i className="md-model-rail-sep" aria-hidden="true" /> : null}
+                  <small>{capabilityCounts[item.key]}</small>
                 </button>
               ))}
             </nav>
 
-            <div className="md-model-content">
-              <label className="md-model-search">
-                <Icon name="search" size={14} />
-                <input
-                  type="text"
-                  value={query}
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={event => { setQuery(event.target.value); setExpanded(null) }}
-                  placeholder={t('搜索模型…')}
-                  aria-label={t('搜索模型')}
-                  autoFocus
-                />
-                {query ? <button type="button" onClick={() => setQuery('')} aria-label={t('清空搜索')}>×</button> : null}
-              </label>
-
-              <div className="md-model-list">
-                {groups.map(group => (
-                  <section className="md-model-group" key={group.key}>
-                    <div className="md-model-group-head">
-                      <h3>{group.label}</h3>
-                      <span>{group.rows.length}</span>
-                    </div>
-                    {group.rows.map(row => (
-                      <ModelRow
-                        key={row.key}
-                        row={row}
-                        current={override}
-                        busy={busy}
-                        expanded={expanded === row.key}
-                        onToggle={toggle}
-                        onPick={pick}
-                      />
-                    ))}
-                  </section>
+            <div className="md-model-layout">
+              <nav className="md-model-rail" aria-label={t('模型分类')}>
+                {rail.map((item, index) => (
+                  <button
+                    type="button"
+                    key={item.key}
+                    className={view === item.key && !query.trim() ? 'is-on' : ''}
+                    onClick={() => { setView(item.key); setExpanded(null) }}
+                  >
+                    <span>{t(item.label)}</span>
+                    <small>{counts[item.key]}</small>
+                    {index === 1 && rail.length > 2 ? <i className="md-model-rail-sep" aria-hidden="true" /> : null}
+                  </button>
                 ))}
-                {!groups.some(group => group.rows.length) ? <p className="md-model-empty">{t('没有匹配的模型')}</p> : null}
+              </nav>
+
+              <div className="md-model-content">
+                <label className="md-model-search">
+                  <Icon name="search" size={14} />
+                  <input
+                    type="text"
+                    value={query}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={event => { setQuery(event.target.value); setExpanded(null) }}
+                    placeholder={t('搜索模型…')}
+                    aria-label={t('搜索模型')}
+                    autoFocus
+                  />
+                  {query ? <button type="button" onClick={() => setQuery('')} aria-label={t('清空搜索')}>×</button> : null}
+                </label>
+
+                <div className="md-model-list">
+                  {groups.map(group => (
+                    <section className="md-model-group" key={group.key}>
+                      <div className="md-model-group-head">
+                        <h3>{group.label}</h3>
+                        <span>{group.rows.length}</span>
+                      </div>
+                      {group.rows.map(row => (
+                        <ModelRow
+                          key={row.key}
+                          row={row}
+                          current={override}
+                          busy={busy}
+                          expanded={expanded === row.key}
+                          onToggle={toggle}
+                          onPick={pick}
+                        />
+                      ))}
+                    </section>
+                  ))}
+                  {!groups.some(group => group.rows.length) ? <p className="md-model-empty">{t('没有匹配的模型')}</p> : null}
+                </div>
               </div>
             </div>
-          </div>
+          </>
         ) : null}
       </div>
     </Dialog>
